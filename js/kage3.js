@@ -107,7 +107,7 @@
     if(!isMobileKg&&!aiMode)canvas.requestPointerLock();
   });
   var _scrWin=_mkScr();_scrWin.style.background='rgba(6,5,16,0.8)';
-  _scrWin.innerHTML='<div style="font-size:13px;color:#e8d2a0;text-shadow:0 0 10px #e8d2a0,0 0 20px #d0405060">THE LORD SLEEPS</div><div style="font-size:5px;color:#d04050;margin-top:6px;letter-spacing:3px">MISSION COMPLETE</div><div class="kg3-stats"></div><div class="kg3-blink" style="font-size:7px;color:#fff;margin-top:16px"></div>';
+  _scrWin.innerHTML='<div style="font-size:13px;color:#e8d2a0;text-shadow:0 0 10px #e8d2a0,0 0 20px #d0405060">THE MOUNTAIN IS SILENT</div><div style="font-size:5px;color:#d04050;margin-top:6px;letter-spacing:3px">THE SCROLL IS YOURS</div><div class="kg3-stats"></div><div class="kg3-blink" style="font-size:7px;color:#fff;margin-top:16px"></div>';
   var _winStats=_scrWin.children[2],_winPrompt=_scrWin.children[3];
   var _scrDead=_mkScr();_scrDead.style.background='rgba(20,0,0,0.8)';
   _scrDead.innerHTML='<div style="font-size:13px;color:#ff3c3c;text-shadow:0 0 10px #ff3c3c80">YOU WERE SEEN</div><div style="font-size:5px;color:#c8c0d8;margin-top:6px">a ninja\'s end</div><div class="kg3-stats"></div><div class="kg3-blink" style="font-size:7px;color:#fff;margin-top:16px"></div>';
@@ -893,14 +893,8 @@
       p.vz-=p.grav*dt;
     }
   }
-  // Sakura petals (ambient, recycled)
+  // Sakura petals: none on a rainy night (the list stays so the shared loops keep working)
   var petals=[];
-  (function(){
-    for(var i=0;i<26;i++){
-      petals.push({x:(rng()-0.5)*90,y:(rng()-0.5)*120,z:2+rng()*9,
-        ph:rng()*TAU,spd:0.5+rng()*0.7});
-    }
-  })();
   function updatePetals(dt){
     for(var i=0;i<petals.length;i++){
       var pt=petals[i];
@@ -1553,6 +1547,7 @@
   }
 
   // ===== INTERACTABLES =====
+  var secrets=0;     // hidden things found this run (the golden jinbaori)
   var pickups=[];   // {x,y,z,kind:'koban'|'onigiri'|'scroll1'|'scroll2'|'shubox',t}
   var levers=[];    // {x,y,z,on,gateIdx}
   var gates=[];     // solid indices to remove when opened
@@ -1569,7 +1564,7 @@
   }
   function updateHintTrigs(){
     for(var i=hintTrigs.length-1;i>=0;i--){
-      if(player.y>hintTrigs[i].y){showHint(hintTrigs[i].msg);hintTrigs.splice(i,1);}
+      if(player.y>hintTrigs[i].y){showHint(isMobileKg&&hintTrigs[i].mob?hintTrigs[i].mob:hintTrigs[i].msg);hintTrigs.splice(i,1);}
     }
   }
 
@@ -1589,7 +1584,7 @@
       var pk=pickups[i];
       pk.t+=dt;
       var d=dist3d(player.x,player.y,player.z+0.6,pk.x,pk.y,pk.z);
-      if(d<2.2&&(pk.kind==='koban'||pk.kind==='scroll1'||pk.kind==='scroll2'))
+      if(d<2.2&&(pk.kind==='koban'||pk.kind==='scroll1'||pk.kind==='scroll2'||pk.kind==='makimono'||pk.kind==='jinbaori'))
         {pk.x=lerp(pk.x,player.x,8*dt);pk.y=lerp(pk.y,player.y,8*dt);pk.z=lerp(pk.z,player.z+0.6,8*dt);}
       if(d<0.9){
         if(pk.kind==='koban'){koban++;playSound('coin');addFloat(pk.x,pk.y,pk.z+0.4,'+1',[0.95,0.8,0.35]);}
@@ -1598,6 +1593,15 @@
           player.hp=Math.min(player.maxHp,player.hp+1);healFlash=1;playSound('heal');
         }
         else if(pk.kind==='shubox'){player.shuriken=player.maxShuriken;playSound('coin');addFloat(pk.x,pk.y,pk.z+0.6,'SHURIKEN MAX',[0.8,0.85,0.95]);}
+        else if(pk.kind==='makimono'){ // the temple's scroll: the mission ends the moment it is in hand
+          playSound('scroll');addFloat(pk.x,pk.y,pk.z+0.6,'THE SCROLL',[0.95,0.9,0.7],true);
+          pickups.splice(i,1);winGame();return;
+        }
+        else if(pk.kind==='jinbaori'){
+          koban+=30;secrets++;playSound('scroll');
+          addFloat(pk.x,pk.y,pk.z+0.6,'+30 GOLDEN JINBAORI',[0.95,0.8,0.35],true);
+          showHint('A GOLDEN JINBAORI, TORN AT THE BACK. WHOSE COULD IT BE?');
+        }
         else if(pk.kind==='scroll1'){player.hasDouble=true;playSound('scroll');showHint('NIDAN-TOBI — press SPACE in air');}
         else if(pk.kind==='scroll2'){player.hasHook=true;playSound('scroll');showHint('KAGINAWA — press E near gold anchors');}
         pickups.splice(i,1);
@@ -1997,7 +2001,7 @@
     var shadow=alertCount===0;
     if(shadow)koban+=50;
     _winStats.innerHTML='TIME <b>'+Math.floor(tm/60)+':'+('0'+tm%60).slice(-2)+'</b> / KILLS <b>'+kills+'</b> ('+stealthKills+' silent)<br>'+
-      'KOBAN <b>'+koban+'</b> / ALERTS <b>'+alertCount+'</b>'+
+      'KOBAN <b>'+koban+'</b> / ALERTS <b>'+alertCount+'</b>'+(secrets?' / SECRETS <b>'+secrets+'</b>':'')+
       (shadow?'<br><span style="color:#d04050;letter-spacing:3px">— 影 SHADOW —</span>':'');
     if(pointerLocked)document.exitPointerLock();
     updateOverlay();
@@ -2169,12 +2173,162 @@
     D(x+0.2,y-0.1,z+1.0,0.7,0.7,0.5,C_WOOD,[0.3,0.22,0.15]);
   }
 
+  // ===== MOUNTAIN KIT (KAGE III: bamboo, cliffs, stone lanterns, temple buildings) =====
+  var C_BAMBOO=[0.25,0.37,0.19,0],C_BAMBOO_D=[0.19,0.29,0.14,0];
+  var C_LEAF=[0.10,0.20,0.09,0],C_LEAF_L=[0.14,0.26,0.12,0];
+  var C_MOSS=[0.13,0.20,0.12,6],C_SHU=[0.58,0.17,0.12,2],C_PLANK=[0.30,0.22,0.15,2];
+  var C_ROPE=[0.40,0.33,0.22,0],C_BRONZE=[0.20,0.19,0.13,0],C_FALLS=[0.36,0.44,0.58,7];
+  // the temple roster (sohei / chochin / kashira) may be missing while it is being built:
+  // fall back to the KAGE II kinds so a zone never spawns an undefined enemy
+  function K(kind){
+    if(E_DEFS[kind])return kind;
+    return kind==='kashira'?'elite':(kind==='archer'?'archer':'ashigaru');
+  }
+  function take(x,y,h,solid){ // bamboo culm with two leaf tufts near the top
+    var c=rng()<0.5?C_BAMBOO:C_BAMBOO_D;
+    if(solid)S(x,y,0,0.16,0.16,h,c,c);else D(x,y,0,0.12,0.12,h,c,c);
+    D(x+0.22,y-0.1,h*0.80,0.8,0.5,0.16,C_LEAF,C_LEAF_L);
+    D(x-0.18,y+0.16,h*0.93,0.6,0.7,0.14,C_LEAF,C_LEAF_L);
+  }
+  function takeGrove(x0,x1,y0,y1,step,skip){ // jittered grid of culms; ~1 in 5 is solid cover
+    for(var gy=y0;gy<=y1;gy+=step)for(var gx=x0;gx<=x1;gx+=step){
+      var px=gx+(rng()-0.5)*step*0.9,py=gy+(rng()-0.5)*step*0.9;
+      if(skip(px,py))continue;
+      take(px,py,4.2+rng()*3.2,rng()<0.2);
+    }
+  }
+  function distToPath(px,py,pts){
+    var best=1e9;
+    for(var i=0;i<pts.length-1;i++){
+      var ax=pts[i][0],ay=pts[i][1],vx=pts[i+1][0]-ax,vy=pts[i+1][1]-ay;
+      var t=clamp(((px-ax)*vx+(py-ay)*vy)/(vx*vx+vy*vy||1),0,1);
+      var d=dist2d(px,py,ax+vx*t,ay+vy*t);
+      if(d<best)best=d;
+    }
+    return best;
+  }
+  function tobiishi(pts){ // stepping-stone path along a polyline
+    for(var i=0;i<pts.length-1;i++){
+      var ax=pts[i][0],ay=pts[i][1],bx=pts[i+1][0],by=pts[i+1][1];
+      var n=Math.max(1,Math.floor(dist2d(ax,ay,bx,by)/0.95));
+      for(var j=0;j<n;j++){
+        var t=j/n,s=0.85+rng()*0.35;
+        D(ax+(bx-ax)*t+(rng()-0.5)*0.3,ay+(by-ay)*t+(rng()-0.5)*0.3,0.02,s,s*0.8,0.03,C_STONE,C_STONE);
+      }
+    }
+  }
+  function cliff(cx,cy,z0,w,d,h){ // rock face with a mossy cap — the mountain's walls and terraces
+    S(cx,cy,z0,w,d,h,C_ROCK,C_MOSS);
+  }
+  function sugiZ(x,y,z,h){ // backdrop cedar standing on lower or higher ground (no collision)
+    var g0=[0.07,0.16,0.10],g1=[0.11,0.22,0.14];
+    D(x,y,z,0.30,0.30,h,C_WOOD,C_WOOD);
+    D(x,y,z+h*0.38,2.0,2.0,h*0.32,g0,g1,0);
+    D(x,y,z+h*0.62,1.45,1.45,h*0.28,g0,g1,0);
+    D(x,y,z+h*0.82,0.85,0.85,h*0.30,g1,g1,0);
+  }
+  function toro(x,y,z){ // stone lantern: the flame is a snuffable lantern inside its open fire box
+    z=z||0;
+    S(x,y,z,0.46,0.46,0.6,C_ROCK,C_STONE);
+    D(x,y,z+0.6,0.56,0.56,0.06,C_STONE,C_STONE);
+    for(var c=0;c<4;c++)D(x+(c&1?0.21:-0.21),y+(c&2?0.21:-0.21),z+0.66,0.07,0.07,0.36,C_STONE,C_STONE);
+    D(x,y,z+1.02,0.76,0.76,0.12,C_ROCK,C_ROCK);
+    pyramidRoof(x,y,z+1.14,0.76,0.76,0.22,C_ROCK);
+    chochin(x,y,z+0.82);
+  }
+  function parasol(x,y){ // nodate-gasa: red paper parasol by a tea bench
+    D(x,y,0,0.07,0.07,2.1,C_WOOD,C_WOOD);
+    pyramidRoof(x,y,1.95,2.2,2.2,0.42,[0.66,0.15,0.13,0]);
+  }
+  function bench(x,y,w,d){S(x,y,0,w,d,0.42,C_SHU,[0.66,0.18,0.14,0]);}
+  function chaya(x,y){ // teahouse: open booth facing south, benches and a parasol out front
+    S(x,y+1.2,0,4.4,0.3,2.0,C_WOOD,C_WOOD);
+    S(x-2.1,y,0,0.3,2.7,2.0,C_WOOD,C_WOOD);
+    S(x+2.1,y,0,0.3,2.7,2.0,C_WOOD,C_WOOD);
+    S(x,y,2.0,5.2,3.4,0.25,C_KAWARA,C_KAWARA);
+    gableRoof(x,y,2.23,5.4,3.6,0.7,C_KAWARA,0);
+    SCOL(x,y,2.25,4.8,1.8,0.35);
+    D(x,y+0.6,0,3.6,0.7,0.8,C_WOOD,C_PLANK);
+    W2(x,y+1.04,1.4,2.4,0.7,3,C_ANDON[0]*0.8,C_ANDON[1]*0.8,C_ANDON[2]*0.8,0.3);
+    bench(x-1.2,y-2.6,1.8,0.55);bench(x+1.6,y-2.6,1.4,0.55);
+    parasol(x-1.2,y-3.5);
+    chochin(x+1.9,y-1.6,1.7);
+  }
+  function hokora(x,y){ // little roadside shrine
+    S(x,y,0,1.4,1.2,0.5,C_ROCK,C_STONE);
+    S(x,y,0.5,1.0,0.8,0.9,C_WOOD,C_WOOD);
+    S(x,y,1.4,1.5,1.3,0.12,C_KAWARA,C_KAWARA);
+    gableRoof(x,y,1.52,1.6,1.4,0.4,C_KAWARA,0);
+    D(x,y-0.42,0.6,0.5,0.02,0.6,[0.05,0.04,0.06],[0.05,0.04,0.06]);
+  }
+  function koya(x,y,z,w,d){ // small hut: plank walls, landable eave, gable roof, lit window
+    S(x,y,z,w,d,1.9,C_WOOD,C_WOOD);
+    S(x,y,z+1.9,w+0.8,d+0.8,0.25,C_KAWARA,C_KAWARA);
+    gableRoof(x,y,z+2.13,w+1.0,d+1.0,0.6,C_KAWARA,0);
+    SCOL(x,y,z+2.15,w+0.4,(d+1.0)*0.5,0.3);
+    W2(x,y-d/2,z+0.65,0.8,1.2,3,0.05,0.04,0.06,0);
+    W2(x+w*0.28,y-d/2,z+1.0,0.6,0.5,3,C_ANDON[0]*0.8,C_ANDON[1]*0.8,C_ANDON[2]*0.8,0.35);
+  }
+  function templeGate(cx,cy,gw,h,z0){ // vermilion posts, tie beam, tiled roof (doors are separate)
+    z0=z0||0;
+    D(cx-gw/2-0.25,cy,z0,0.4,0.4,h,C_SHU,C_SHU);D(cx+gw/2+0.25,cy,z0,0.4,0.4,h,C_SHU,C_SHU);
+    S(cx,cy,z0+h,gw+2.4,2.4,0.4,C_SHU,C_KAWARA);
+    gableRoof(cx,cy,z0+h+0.38,gw+3.0,3.0,0.9,C_KAWARA,0);
+  }
+  function tsuribashi(x0,x1,y,z,wid){ // rope bridge: plank deck, rope rails you can fall past
+    var cx=(x0+x1)/2,len=Math.abs(x1-x0);
+    S(cx,y,z-0.15,len,wid,0.15,C_PLANK,C_PLANK);
+    for(var s=-1;s<=1;s+=2){
+      D(cx,y+s*wid/2,z+0.85,len,0.05,0.05,C_ROPE,C_ROPE);
+      D(cx-len/2,y+s*wid/2,z,0.16,0.16,1.15,C_WOOD,C_WOOD);
+      D(cx+len/2,y+s*wid/2,z,0.16,0.16,1.15,C_WOOD,C_WOOD);
+      for(var i=1;i<6;i++)D(cx-len/2+len*i/6,y+s*wid/2,z,0.03,0.03,0.85,C_ROPE,C_ROPE);
+    }
+  }
+  function taki(cx,cy,w,z0,z1){ // waterfall: a walk-through sheet with white water at its lip and foot
+    D(cx,cy,z0,w,0.25,z1-z0,C_FALLS,C_FALLS,0.22);
+    D(cx,cy-0.2,z1-0.4,w+0.3,0.5,0.5,[0.55,0.62,0.74,7],[0.60,0.68,0.80,7],0.3);
+    D(cx,cy-0.6,z0,w+1.2,1.4,0.35,[0.50,0.58,0.70,7],[0.55,0.62,0.74,7],0.3);
+  }
+  function pagoda(cx,cy){ // five storeys; each eave is a landable ring, a bronze spire on top
+    S(cx,cy,0,6.0,6.0,0.5,C_ROCK,C_STONE);
+    var z=0.5,bw=4.0;
+    for(var t=0;t<5;t++){
+      var th=t===0?2.2:1.6,ew=bw+2.0;
+      S(cx,cy,z,bw,bw,th,C_SHU,C_WOOD);
+      if(t===0)W2(cx,cy-bw/2,z+0.8,1.1,1.5,3,0.05,0.04,0.06,0);
+      else W2(cx,cy-bw/2,z+th*0.5,bw*0.4,th*0.45,3,0.30,0.24,0.18,0);
+      S(cx,cy,z+th,ew,ew,0.22,C_KAWARA,C_KAWARA_L);
+      tierRoofBand(cx,cy,z+th+0.22,ew,ew,bw*0.9,bw*0.9,0.4,C_KAWARA);
+      anchor(cx+ew/2-0.3,cy-ew/2+0.3,z+th+0.5);
+      z+=th+0.22;bw-=0.6;
+    }
+    D(cx,cy,z,0.16,0.16,3.2,C_BRONZE,C_BRONZE);
+    for(var r=0;r<5;r++)D(cx,cy,z+0.6+r*0.42,0.5-r*0.05,0.5-r*0.05,0.06,C_BRONZE,C_GOLD,0.2);
+    return z; // top eave height
+  }
+  function shoro(cx,cy){ // bell tower: four posts, a landable roof, the great bell inside
+    S(cx,cy,0,3.2,3.2,0.5,C_ROCK,C_STONE);
+    for(var c=0;c<4;c++)D(cx+(c&1?1.3:-1.3),cy+(c&2?1.3:-1.3),0.5,0.25,0.25,2.7,C_SHU,C_SHU);
+    S(cx,cy,3.2,3.8,3.8,0.25,C_KAWARA,C_KAWARA_L);
+    pyramidRoof(cx,cy,3.45,3.8,3.8,1.1,C_KAWARA);
+    D(cx,cy,1.6,0.9,0.9,1.3,C_BRONZE,C_BRONZE);
+    D(cx,cy,2.9,0.2,0.2,0.3,C_BRONZE,C_BRONZE);
+    D(cx-1.0,cy,2.3,1.4,0.18,0.18,C_WOOD,C_WOOD);
+    anchor(cx,cy+1.6,3.6);
+  }
+  function temizuya(x,y){ // purification basin under a little roof
+    S(x,y,0,1.6,0.8,0.7,C_ROCK,[0.05,0.08,0.14,7]);
+    for(var c=0;c<4;c++)D(x+(c&1?0.9:-0.9),y+(c&2?0.6:-0.6),0,0.14,0.14,2.0,C_WOOD,C_WOOD);
+    S(x,y,2.0,2.6,2.0,0.2,C_KAWARA,C_KAWARA);
+    gableRoof(x,y,2.18,2.8,2.2,0.5,C_KAWARA,0);
+  }
+
   // ===== ZONES =====
   var ZONES=[
-    {name:'SOTOMACHI',sub:'the outer town sleeps'},
-    {name:'OTEMON',sub:'twin moats and the great gate'},
-    {name:'NINOMARU',sub:'the palace whispers — tread softly'},
-    {name:'TENSHU',sub:'the dark tower — he waits at the top'}
+    {name:'FUMOTO',sub:'the bamboo leans to listen'},
+    {name:'KEIKOKU',sub:'the falls drown your steps'},
+    {name:'YAMADERA',sub:'the temple on the cliff'}
   ];
   var staticVerts=null,staticCount=0,staticBuf=gl.createBuffer();
   function bakeStatic(){
@@ -2199,511 +2353,249 @@
     playSound('gong');
   }
 
-  // --- Zone 1: the outer town (SOTOMACHI) ---
+  // --- Zone 1: the foothills (FUMOTO) — bamboo grove, temple town, the great gate ---
   function buildZone1(){
     clearZone();
-    // ground: south bank / canal (a fall costs a heart) / north bank
-    S(0,-27,-1,68,58,1,C_DIRT,C_DIRT);
-    D(0,5.5,-0.85,68,7,0.05,C_WATER,C_WATER,0.12);
-    S(0,20.5,-1,68,23,1,C_DIRT,C_DIRT);
-    // SOUTH EXTENSION: the lower town doubles the explorable ground
-    S(0,-86,-1,80,60,1,C_DIRT,C_DIRT);
-    D(14,-86,0.02,3,60,0.02,C_STONE,C_STONE);   // east N-S lane
-    D(0,-86,0.025,70,4,0.02,C_STONE,C_STONE);    // market cross street
-    D(0,-108,0.025,60,4,0.02,C_STONE,C_STONE);   // south cross street
-    // streets
-    D(-6,-57,0.02,3.6,118,0.02,C_STONE,C_STONE);
-    D(-6,20.5,0.02,3.6,23,0.02,C_STONE,C_STONE);
-    D(-2,-22,0.025,40,4,0.02,C_STONE,C_STONE);
-    D(12,-35,0.02,3,26,0.02,C_STONE,C_STONE);
-    // main bridge + east stepping stones
-    S(-6,5.5,-0.3,3.0,9.5,0.3,C_WOOD,[0.30,0.22,0.15,2]);
-    D(-7.4,5.5,0,0.15,9.5,0.5,C_WOOD,C_WOOD);
-    D(-4.6,5.5,0,0.15,9.5,0.5,C_WOOD,C_WOOD);
-    S(18,3.2,-0.6,1.2,1.2,0.45,C_ROCK,C_STONE);
-    S(19.2,5.5,-0.6,1.2,1.2,0.45,C_ROCK,C_STONE);
-    S(18.2,7.8,-0.6,1.2,1.2,0.45,C_ROCK,C_STONE);
-    // machiya districts (west row / east row / side street / north bank)
-    machiya(-13,-50,5,3.5,2.0);machiya(-13,-43,5,3.5,2.4);machiya(-13,-36,5,3.5,2.0);
-    machiya(1,-49,5,3.5,2.4);machiya(1,-42,5,3.5,2.0);machiya(1,-35,5,3.5,2.4);
-    machiya(-13,-16,5,3.5,2.2);machiya(-13,-9,5,3.5,1.8);
-    machiya(1,-15,5,3.5,2.0);machiya(1,-8,5,3.5,2.4);
-    machiya(7,-46,4,3,1.8);machiya(17,-45,4,3,2.2);
-    machiya(7,-39,4,3,2.2);machiya(17,-38,4,3,1.8);machiya(17,-31,4,3,2.0);
-    machiya(-22,-48,4,3,2.0);machiya(-22,-41,4,3,2.4);
-    machiya(-16,14,4.5,3.5,2.0);machiya(6,13,4.5,3.5,2.2);machiya(16,16,4,3,1.8);
-    // roof-route barrels
-    barrel(-10,-44.8,0);barrel(3.6,-36.6,0);barrel(15,-39.6,0);barrel(-15.8,12.4,0);
-    // market square + garden wall (the cling-and-peek corner)
-    yatai(-16,-20.5);yatai(-10,-23.5);yatai(-3,-20.5);yatai(4,-23.5);
-    crateStack(-13,-19);barrel(0,-24.4,0);
-    wallX(-20,-8.5,-25.6,0,1.9,0.5);
-    well(-9,-30);well(8,-12);
-    kura(-24,-22,3.5,3,2.4);
-    pickups.push({kind:'shubox',x:-24,y:-20.2,z:0.4,t:0});
-    yagura(-26,-10,4.5);
-    pickups.push({kind:'koban',x:-26,y:-10.4,z:5.0,t:0});
-    pickups.push({kind:'onigiri',x:-26.4,y:-9.6,z:5.0,t:0});
-    // temple by the canal
-    torii(22,-12,2.6);
-    S(22,-5,0,6,4,2.6,C_WALL,C_KAWARA);
-    S(22,-5,2.6,7,5,0.3,C_KAWARA,C_KAWARA);
-    gableRoof(22,-5,2.88,7.4,5.4,1.1,C_KAWARA,0);
-    chochin(20.5,-7.5,1.7);chochin(23.5,-7.5,1.7);
-    jizo(19,-9,0);
-    // sakura
-    sakuraTree(-20,-33);sakuraTree(13,-26);sakuraTree(24,-44);sakuraTree(-26,-2);
-    sakuraTree(-18,12);sakuraTree(20,12);
-    // north wall + gate + guardhouse (lever, west side open)
-    S(-21.5,29,0,25,1.6,2.8,C_WALL,C_KAWARA);
-    S(15.5,29,0,37,1.6,2.8,C_WALL,C_KAWARA);
-    S(-6,29,2.8,9,2.6,0.5,C_KAWARA,C_KAWARA_L);
-    gableRoof(-6,29,3.28,9.6,3.2,0.8,C_KAWARA,0);
-    gateDoor(-6,29,0,6,0.7,2.8);
-    S(1,27,0,4,0.3,2.0,C_WALL,C_WALL);
-    S(-1,25.75,0,0.4,2.8,2.0,C_WALL,C_WALL);
-    S(3,25.75,0,0.4,2.8,2.0,C_WALL,C_WALL);
-    S(1,25.75,2.0,4.8,3.6,0.3,C_KAWARA,C_KAWARA);
-    gableRoof(1,25.75,2.28,5.2,4.0,0.7,C_KAWARA,0);
-    levers.push({x:1,y:26.4,z:1.0,on:false,gateIdx:0});
-    chochin(2.4,24.2,1.8);
-    // street lanterns
-    chochin(-7.9,-46,1.6);chochin(-4.1,-38,1.6);chochin(-7.9,-30,1.6);
-    chochin(-16,-22.6,1.9);chochin(4,-21.4,1.9);
-    chochin(-7.6,1.2,1.8);chochin(-4.4,9.8,1.8);
-    chochin(12,-46,1.6);chochin(12,-32,1.6);
-    chochin(-7.9,16,1.6);chochin(-4.1,24,1.6);
-    chochin(-9.1,28,2.2);chochin(-2.9,28,2.2);
-    // kaginawa route hints
-    anchor(-13,-42,3.4);anchor(1,-34,3.4);anchor(-6,28.3,3.6);anchor(-26,-10.6,4.9);
+    S(0,-16,-1,62,94,1,C_DIRT,C_DIRT);                  // x[-31,31] y[-63,31]
+    // the bamboo grove: a stepping-stone path winds north through it
+    var path=[[0,-61],[0,-53],[-6,-45],[-6,-38],[4,-31],[4,-25],[0,-19]];
+    tobiishi(path);
+    takeGrove(-29,29,-61,-21,2.3,function(px,py){
+      return distToPath(px,py,path)<2.4||dist2d(px,py,16,-45)<4.8||dist2d(px,py,-16,-33)<4.4;
+    });
+    // shrine clearing (east) and woodcutter's clearing (west)
+    hokora(16,-43);toro(14.4,-46.6);toro(17.6,-46.6);
+    pickups.push({kind:'shubox',x:16,y:-44.9,z:0.4,t:0});
+    koya(-16,-31.5,0,3.2,2.6);crateStack(-13.4,-34.2);
+    pickups.push({kind:'koban',x:-16,y:-31.5,z:2.6,t:0});
+    toro(-8.4,-41.5);toro(6.6,-28);
+    // the temple town (monzen-machi): inns and shops face the approach
+    D(0,-1,0.02,4,36,0.02,C_STONE,C_STONE);             // main street y[-19,17]
+    var rowY=[-13,-6,1,8],rowH=[2.2,2.6,2.2,2.4];
+    for(var r=0;r<4;r++){
+      machiya(-9,rowY[r],4.4,5,rowH[r]);
+      machiya(9,rowY[r],4.4,5,rowH[3-r]);
+      if(r!==1)chochin(-6.5,rowY[r]+1.2,1.75);
+      if(r!==2)chochin(6.5,rowY[r]-1.2,1.75);
+    }
+    toro(-4.6,-17);toro(4.6,-17);toro(-4.6,4.5);toro(4.6,4.5);toro(-4.6,15);toro(4.6,15);
+    chaya(-19,-3);parasol(-16.2,-6.8);bench(-16.2,-6.2,0.55,1.4);
+    kura(20,-9,3.5,3,2.4);well(19,4);
+    sugi(22,13,8.5);sugi(-23,11,7.5);sugi(-24,-15,7);sugi(25,-17,7.5);
+    barrel(-6.4,-9.8,0);barrel(6.4,4.2,0);barrel(-12.2,10.8,0);
+    // the great gate (somon) and the guard booth that holds its lever
+    S(-17,22,0,28,1.4,3,C_WALL,C_KAWARA);               // x[-31,-3]
+    S(17,22,0,28,1.4,3,C_WALL,C_KAWARA);                // x[3,31]
+    templeGate(0,22,6,3.4);
+    gateDoor(0,22,0,6,0.7,3.4);
+    S(-7,20.3,0,3.6,0.3,2.0,C_WOOD,C_WOOD);             // booth back wall
+    S(-8.8,19.1,0,0.3,2.4,2.0,C_WOOD,C_WOOD);
+    S(-5.2,19.1,0,0.3,2.4,2.0,C_WOOD,C_WOOD);
+    S(-7,19.2,2.0,4.4,3.2,0.25,C_KAWARA,C_KAWARA);
+    gableRoof(-7,19.2,2.23,4.6,3.4,0.6,C_KAWARA,0);
+    levers.push({x:-7,y:19.95,z:1.0,on:false,gateIdx:0});
+    chochin(-5.4,17.6,1.7);
+    // beyond the gate the mountain path climbs into the cedars
+    D(0,26.5,0.02,3.2,9,0.02,C_STONE,C_STONE);
+    toro(-2.6,24.6);toro(2.6,24.6);
+    anchor(-9,22,3.4);anchor(9,22,3.4);anchor(9,1,2.9);
+    // perimeter: rock walls with cedar forest beyond
+    cliff(-32,-16,0,2,96,6);cliff(32,-16,0,2,96,6);
+    cliff(0,-64,0,66,2,6);cliff(0,32,0,66,2,9);
+    for(var fy=-64;fy<=34;fy+=4){
+      sugiZ(-35-rng()*1.5,fy+(rng()-0.5)*2,0,6+rng()*3.5);sugiZ(-38.5-rng()*1.5,fy+2,0,6+rng()*3.5);
+      sugiZ(35+rng()*1.5,fy+(rng()-0.5)*2,0,6+rng()*3.5);sugiZ(38.5+rng()*1.5,fy+2,0,6+rng()*3.5);
+    }
+    for(var fx=-32;fx<=32;fx+=4){
+      take(fx+(rng()-0.5)*2,-66-rng()*2,5+rng()*2,false);
+      sugiZ(fx+(rng()-0.5)*2,35+rng()*2,0,8+rng()*4);
+    }
     // pickups
-    var kb=[[-6,-48],[-6,-40],[-6,-32],[-12,-22],[-1,-22],[12,-44],[12,-34],
-            [22,-8],[-6,12],[-6,20],[10,14],[-22,-44],[18,3.2],[24,-4]];
-    for(var k=0;k<kb.length;k++)pickups.push({kind:'koban',x:kb[k][0],y:kb[k][1],z:kb[k][0]===18?0.15:0.4,t:0});
-    pickups.push({kind:'koban',x:-13,y:-41.3,z:3.1,t:0});
-    pickups.push({kind:'koban',x:1,y:-33.3,z:3.1,t:0});
-    pickups.push({kind:'koban',x:17,y:-36.6,z:2.7,t:0});
-    pickups.push({kind:'onigiri',x:4,y:-23.0,z:1.1,t:0});
-    pickups.push({kind:'onigiri',x:16,y:18,z:0.4,t:0});
-    jizo(3,-52,0);jizo(-22,-19,0);jizo(-2,12,0);
-    // ===== SOUTH EXTENSION: lower-town districts =====
-    // machiya rows along the main road
-    machiya(-15,-62,5,3.5,2.2);machiya(-15,-69,5,3.5,2.0);machiya(-15,-76,5,3.5,2.4);
-    machiya(-15,-95,5,3.5,2.0);machiya(-15,-102,5,3.5,2.2);
-    machiya(3,-61,5,3.5,2.0);machiya(3,-68,5,3.5,2.4);machiya(3,-75,5,3.5,2.0);
-    machiya(3,-96,5,3.5,2.2);machiya(3,-103,5,3.5,1.8);
-    machiya(20,-64,4,3,2.0);machiya(20,-72,4,3,2.4);machiya(20,-94,4,3,1.8);machiya(20,-102,4,3,2.2);
-    machiya(-26,-66,4,3,2.2);machiya(-26,-74,4,3,1.8);machiya(-28,-98,4,3,2.4);
-    // roof-route barrels + kaginawa anchors
-    barrel(-12,-67.8,0);barrel(0,-74.6,0);barrel(18,-70.6,0);barrel(-24,-72.8,0);
-    anchor(-15,-68,3.4);anchor(3,-67,3.4);anchor(20,-72,3.2);anchor(-26,-72,3.0);
-    // lower market (back-alley stalls) — a second cling-and-peek corner
-    yatai(-12,-88);yatai(-5,-90);yatai(2,-87);yatai(8,-90);
-    crateStack(-10,-86);barrel(-2,-92,0);barrel(6,-85,0);crateStack(10,-93);
-    wallX(-24,-12,-94,0,1.9,0.5);
-    well(-20,-88);well(12,-100);
-    // storehouse yard + watchtower (southwest)
-    kura(-30,-86,3.5,3,2.4);yagura(-32,-100,4.5);
-    pickups.push({kind:'shubox',x:-30,y:-84.2,z:0.4,t:0});
-    pickups.push({kind:'koban',x:-32,y:-100,z:4.85,t:0});
-    pickups.push({kind:'onigiri',x:-32.4,y:-99.4,z:4.85,t:0});
-    anchor(-32,-100.6,4.7);
-    // shrine by the south rampart (southeast)
-    torii(26,-90,2.6);
-    S(26,-98,0,6,4,2.6,C_WALL,C_KAWARA);
-    S(26,-98,2.6,7,5,0.3,C_KAWARA,C_KAWARA);
-    gableRoof(26,-98,2.88,7.4,5.4,1.1,C_KAWARA,0);
-    chochin(24.5,-95.5,1.7);chochin(27.5,-95.5,1.7);
-    jizo(23,-94,0);jizo(0,-112,0);jizo(-26,-104,0);
-    // sakura
-    sakuraTree(-22,-62);sakuraTree(22,-78);sakuraTree(30,-105);sakuraTree(-30,-108);
-    sakuraTree(16,-110);sakuraTree(-10,-110);
-    // south rampart wall + corner towers (the town's edge)
-    S(0,-114,0,80,1.6,2.8,C_WALL,C_KAWARA);
-    yagura(-34,-110,4.5);yagura(32,-110,4.5);
-    // street lanterns
-    chochin(-7.9,-62,1.6);chochin(-4.1,-72,1.6);chochin(-7.9,-82,1.6);
-    chochin(-4.1,-100,1.6);chochin(-7.9,-110,1.6);
-    chochin(13,-66,1.6);chochin(15,-96,1.6);chochin(12,-108,1.6);
-    // koban trail leading north toward the canal + gate
-    var kbs=[[-6,-110],[-6,-100],[-6,-90],[-6,-80],[-6,-70],[-6,-62],
-             [14,-104],[14,-92],[14,-70],[20,-100],[-20,-88],[12,-100],[26,-90],[-28,-66]];
-    for(var ks=0;ks<kbs.length;ks++)pickups.push({kind:'koban',x:kbs[ks][0],y:kbs[ks][1],z:0.4,t:0});
-    pickups.push({kind:'koban',x:-15,y:-67.3,z:3.1,t:0});
-    pickups.push({kind:'koban',x:3,y:-66.3,z:3.1,t:0});
-    pickups.push({kind:'onigiri',x:2,y:-87,z:1.1,t:0});
-    pickups.push({kind:'onigiri',x:-15,y:-100,z:0.4,t:0});
-    fireflyCluster(-22,-62,3,4);fireflyCluster(26,-98,3,5);fireflyCluster(-30,-108,3,4);
-    // ===== PERIMETER: earthwork ramparts + cedar forest (no more void falls) =====
-    // east/west earthworks: tall enough not to be cleared from flat ground (h4.5)
-    dorui(-35.5,-12,0,3,90,4.5);  // west, along the original-width banks  (y[-57,33])
-    dorui( 35.5,-12,0,3,90,4.5);  // east
-    dorui(-41.5,-86,0,3,62,4.5);  // west, along the wider lower town      (y[-117,-55])
-    dorui( 41.5,-86,0,3,62,4.5);  // east
-    // backdrop cedar forest beyond the earthworks (decoration only)
-    for(var fy=-117;fy<=31;fy+=4.0){
-      var wx=(fy<-55?-44:-38);   // step out to match the wider lower town
-      var ex=(fy<-55? 44: 38);
-      sugi(wx-(rng()*1.4),fy+(rng()-0.5)*2.2,5.5+rng()*3.5,true);
-      sugi(wx-3.4-(rng()*1.6),fy+2+(rng()-0.5)*2.2,5.5+rng()*3.5,true);
-      sugi(ex+(rng()*1.4),fy+(rng()-0.5)*2.2,5.5+rng()*3.5,true);
-      sugi(ex+3.4+(rng()*1.6),fy+2+(rng()-0.5)*2.2,5.5+rng()*3.5,true);
-    }
-    // forest behind the south rampart
-    for(var fx=-44;fx<=44;fx+=4.0){
-      sugi(fx+(rng()-0.5)*1.8,-119-(rng()*1.4),5.5+rng()*3.5,true);
-      sugi(fx+2+(rng()-0.5)*1.8,-122.5-(rng()*1.6),5.5+rng()*3.5,true);
-    }
-    // a few cedars inside the town as cover (solid trunks)
-    sugi(-31,-70,7.5);sugi(31,-92,7.0);sugi(-34,-95,6.5);sugi(30,-60,7.0);sugi(34,-78,6.5);
+    var kb=[[0,-48],[-6,-41],[4,-28],[-2,-12],[2,-2],[-2,9],[-15,-25],[13,-52],[-22,-46],
+            [-19,-1.4],[20,-5.6],[-12,15],[14,15],[0,25.5]];
+    for(var k=0;k<kb.length;k++)pickups.push({kind:'koban',x:kb[k][0],y:kb[k][1],z:0.4,t:0});
+    pickups.push({kind:'koban',x:-9,y:-6,z:3.0,t:0});
+    pickups.push({kind:'koban',x:9,y:1,z:3.0,t:0});
+    pickups.push({kind:'onigiri',x:-19,y:-2.4,z:1.0,t:0});
+    pickups.push({kind:'onigiri',x:19,y:6,z:0.4,t:0});
+    jizo(2.2,-57,0);jizo(-3.4,-18,0);jizo(-12,14,0);
     // enemies
-    spawnEnemy('ashigaru',-6,-46,0,{patrol:[[-6,-50],[-6,-40]]});
-    spawnEnemy('ashigaru',-6,-30,0,{patrol:[[-6,-36],[-6,-26]],lantern:true});
-    spawnEnemy('ashigaru',-8,-22,0,{patrol:[[-14,-22],[2,-22]]});
-    spawnEnemy('ashigaru',4,-22,0,{facing:-PI/2});
-    spawnEnemy('ashigaru',12,-40,0,{patrol:[[12,-46],[12,-30]]});
-    spawnEnemy('ashigaru',-13,-24,0,{patrol:[[-17,-24],[-10,-24]]}); // behind the garden wall
-    spawnEnemy('archer',-26,-10,4.75,{facing:PI/2});
-    spawnEnemy('ashigaru',22,-12,0,{patrol:[[19,-12],[25,-12]]});
-    spawnEnemy('ashigaru',-6,2,0,{patrol:[[-6,-2],[-6,10]],lantern:true});
-    spawnEnemy('ashigaru',-6,18,0,{patrol:[[-6,14],[-6,24]]});
-    spawnEnemy('ashigaru',1,25.2,0,{facing:PI});
-    // south extension patrols
-    spawnEnemy('ashigaru',-6,-100,0,{patrol:[[-6,-108],[-6,-92]]});
-    spawnEnemy('ashigaru',-6,-78,0,{patrol:[[-6,-84],[-6,-66]],lantern:true});
-    spawnEnemy('ashigaru',-2,-88,0,{patrol:[[-12,-88],[8,-88]]});
-    spawnEnemy('ashigaru',14,-95,0,{patrol:[[14,-104],[14,-86]]});
-    spawnEnemy('ashigaru',-18,-94,0,{patrol:[[-22,-94],[-12,-94]]}); // behind the lower garden wall
-    spawnEnemy('ashigaru',26,-96,0,{facing:0});
-    spawnEnemy('archer',-32,-100,4.85,{facing:PI/2});
-    spawnEnemy('archer',32,-110,4.75,{facing:PI/2});
-    fireflyCluster(12,2,7,8);fireflyCluster(-20,-33,3,5);fireflyCluster(24,-44,3,4);fireflyCluster(-18,12,3,4);
-    hintTrigs.push({y:-31,msg:'SHIFT: WALL CLING — hide flat, slide to a corner to peek'});
-    hintTrigs.push({y:-104,msg:'SOTOMACHI — the lower town. Slip north to the canal and the gate'});
-    checkpoint=[-6,-110,0];
-    player.x=-6;player.y=-110;player.z=0.5;
-    exitGate={y:31};
+    spawnEnemy(K('sohei'),-6,-44,0,{patrol:[[-6,-45],[-6,-38]]});
+    spawnEnemy(K('chochin'),4,-31,0,{patrol:[[4,-31],[4,-25],[1,-21]],lantern:true});
+    spawnEnemy(K('sohei'),16,-47.5,0,{facing:0});
+    spawnEnemy(K('sohei'),0,-12,0,{patrol:[[0,-14],[0,6]]});
+    spawnEnemy(K('chochin'),-15,-12,0,{patrol:[[-15,-14],[-15,10]],lantern:true});
+    spawnEnemy(K('sohei'),15,-10,0,{patrol:[[15,-12],[15,10]]});
+    spawnEnemy(K('archer'),9,1,2.9,{facing:-PI/2});
+    spawnEnemy(K('sohei'),-10,17,0,{patrol:[[-11,17],[-3,17]]});
+    spawnEnemy(K('sohei'),2.2,19.6,0,{facing:PI});
+    hintTrigs.push({y:-56,msg:'FUMOTO - LIGHTNING SHOWS YOU. THUNDER HIDES YOUR STEPS'});
+    hintTrigs.push({y:-35,msg:'F: SNUFF A LANTERN - ITS BEARER WILL COME TO RELIGHT IT',mob:'STAR: SNUFF A LANTERN - ITS BEARER WILL COME TO RELIGHT IT'});
+    hintTrigs.push({y:-20,msg:'E + CLICK ON A GUARD: THE HOOK PULLS HIM INTO THE DARK',mob:'HOOK ON A GUARD: IT PULLS HIM INTO THE DARK'});
+    hintTrigs.push({y:11,msg:'THE GATE - ITS LEVER IS IN THE GUARD BOOTH'});
+    checkpoint=[0,-58,0];
+    player.x=0;player.y=-58;player.z=0.5;
+    exitGate={y:26.5};
   }
 
-  // --- Zone 2: twin moats and the great gate (OTEMON) ---
+  // --- Zone 2: the gorge (KEIKOKU) — rope bridge, terraces, the great falls ---
   function buildZone2(){
     clearZone();
-    S(0,-19,-1,54,22,1,C_DIRT,C_DIRT);
-    D(0,-5.5,-0.85,54,5,0.05,C_WATER,C_WATER,0.12);
-    S(0,0.5,-1,54,7,1,C_DIRT,C_STONE);
-    D(0,6.5,-0.85,54,5,0.05,C_WATER,C_WATER,0.12);
-    S(0,19.5,-1,54,21,1,C_DIRT,C_STONE);
-    // offset bridges: cross the island under the walls' gaze
-    S(-4,-5.5,-0.3,2.6,5.6,0.3,C_WOOD,[0.30,0.22,0.15,2]);
-    D(-5.2,-5.5,0,0.15,5.6,0.5,C_WOOD,C_WOOD);
-    D(-2.8,-5.5,0,0.15,5.6,0.5,C_WOOD,C_WOOD);
-    S(6,6.5,-0.3,2.6,5.6,0.3,C_WOOD,[0.30,0.22,0.15,2]);
-    D(4.8,6.5,0,0.15,5.6,0.5,C_WOOD,C_WOOD);
-    D(7.2,6.5,0,0.15,5.6,0.5,C_WOOD,C_WOOD);
-    // west stepping stones (the quiet route across both moats)
-    S(-19,-7,-0.6,1.1,1.1,0.35,C_ROCK,C_STONE);
-    S(-20.5,-5,-0.6,1.1,1.1,0.35,C_ROCK,C_STONE);
-    S(-19.5,-3.2,-0.6,1.1,1.1,0.35,C_ROCK,C_STONE);
-    S(-19,4.8,-0.6,1.1,1.1,0.35,C_ROCK,C_STONE);
-    S(-20.5,6.6,-0.6,1.1,1.1,0.35,C_ROCK,C_STONE);
-    S(-19.5,8.2,-0.6,1.1,1.1,0.35,C_ROCK,C_STONE);
-    // island cover
-    S(-3,1.8,0,5,0.8,1.1,C_WOOD,[0.30,0.22,0.15,2]);
-    S(10,1,0,4,0.8,1.1,C_WOOD,[0.30,0.22,0.15,2]);
-    barrel(-8,0.5,0);barrel(14,0,0);crateStack(-12,1.5);
-    // boathouse
-    S(-14,-12,0,3,2,1.6,C_WOOD,C_KAWARA);
-    S(-14,-12,1.6,3.8,2.8,0.25,C_KAWARA,C_KAWARA);
-    gableRoof(-14,-12,1.83,4.2,3.2,0.65,C_KAWARA,0);
-    pickups.push({kind:'shubox',x:-14,y:-10.6,z:0.5,t:0});
-    pickups.push({kind:'onigiri',x:-15.4,y:-10.6,z:0.4,t:0});
-    // masugata enclosure: south wall + gate (key on the captain)
-    S(-4.5,10,0,15,1.4,3,C_WALL,C_KAWARA);
-    S(11.5,10,0,5,1.4,3,C_WALL,C_KAWARA);
-    S(6,10,3,8,2.2,0.5,C_KAWARA,C_KAWARA_L);
-    gableRoof(6,10,3.48,8.6,2.8,0.8,C_KAWARA,0);
-    gateDoor(6,10,0,6,0.7,3);
-    S(-12,16,0,1.4,13.4,3,C_WALL,C_KAWARA);
-    S(14,16,0,1.4,13.4,3,C_WALL,C_KAWARA);
-    S(-8.85,22,0,7.7,1.4,3,C_WALL,C_KAWARA);
-    S(7.85,22,0,13.7,1.4,3,C_WALL,C_KAWARA);
-    S(-2,22,3,8,2.2,0.5,C_KAWARA,C_KAWARA_L);
-    gableRoof(-2,22,3.48,8.6,2.8,0.8,C_KAWARA,0);
-    gateDoor(-2,22,0,6,0.7,3);
-    levers.push({x:12,y:20,z:1.1,on:false,gateIdx:1});
-    levers.push({x:-16,y:9,z:6.0,on:false,gateIdx:0}); // west tower lever: the quiet way in
-    // wall-top walkways + stairs
-    S(-4.5,10,3,15,1.8,0.25,C_STONE,C_STONE);
-    S(11.5,10,3,5,1.8,0.25,C_STONE,C_STONE);
-    S(-8.85,22,3,7.7,1.8,0.25,C_STONE,C_STONE);
-    S(7.85,22,3,13.7,1.8,0.25,C_STONE,C_STONE);
-    S(-12,16,3,1.8,13.4,0.25,C_STONE,C_STONE);
-    S(14,16,3,1.8,13.4,0.25,C_STONE,C_STONE);
-    stoneStairsY(-10.6,11.4,0,6,1,1.5);
-    // corner towers
-    S(-16,9,0,3,3,5.5,C_WALL,C_KAWARA);
-    S(-16,9,5.5,4,4,0.3,C_KAWARA,C_KAWARA_L);
-    S(18,23,0,3,3,5.5,C_WALL,C_KAWARA);
-    S(18,23,5.5,4,4,0.3,C_KAWARA,C_KAWARA_L);
-    anchor(-16,8,5.9);anchor(18,22,5.9);anchor(6,9.4,3.9);anchor(-2,21.4,3.9);anchor(-12,12,3.6);
-    // lighting
-    chochin(-4,-8.6,1.8);chochin(-4,-2.4,1.8);chochin(6,3.4,1.8);
-    chochin(3.4,9.4,2.2);chochin(8.6,9.4,2.2);
-    chochin(0,16,1.8);chochin(-9,13,1.8);
-    chochin(-5,21.4,2.2);chochin(1,21.4,2.2);
-    chochin(-12.6,-10.8,1.7);chochin(0,-14,1.6);
-    sakuraTree(20,-16);sakuraTree(-24,14);sakuraTree(22,14);
-    // pickups
-    var kb2=[[-8,-16,0.4],[6,-10,0.4],[-12,0.5,0.4],[3,1.5,0.4],[12,0,0.4],
-             [-6,13,0.4],[8,17,0.4],[0,21,0.4],[-20.5,-5,0.2],[-20.5,6.6,0.2],
-             [-4.5,10.2,3.65],[-16,9,6.1],[18,23,6.1]];
-    for(var k2=0;k2<kb2.length;k2++)pickups.push({kind:'koban',x:kb2[k2][0],y:kb2[k2][1],z:kb2[k2][2],t:0});
-    pickups.push({kind:'onigiri',x:18,y:23.6,z:6.1,t:0});
-    pickups.push({kind:'onigiri',x:12,y:11.5,z:0.4,t:0});
-    pickups.push({kind:'shubox',x:-11,y:20.5,z:0.4,t:0});
-    jizo(2,-26,0);jizo(-16,0.5,0);jizo(3,12.5,0);
+    // east bank (low ground) where the climb begins
+    S(10.75,-12,-1,14.5,36,1,C_DIRT,C_DIRT);             // x[3.5,18] y[-30,6] top 0
+    stoneStairsY(12,0.25,0,8,1,2.4);                      // up to the bridgehead
+    cliff(10.75,10,0,14.5,8,4);                           // bridgehead x[3.5,18] y[6,14] top 4
+    cliff(10.75,31,0,14.5,34,8);                          // east cliff y[14,48] top 8 (archer's perch)
+    // west bank: one long terrace at z4 up to the falls
+    cliff(-10.75,9,0,14.5,78,4);                          // x[-18,-3.5] y[-30,48] top 4
+    tsuribashi(3.5,-3.5,10,4,1.5);
+    // up to the upper ledge (z8) and on to the temple plateau (z12)
+    stoneStairsY(-15,36.25,4,8,1,2.2);
+    cliff(-15,49,4,6,14,4);                               // x[-18,-12] y[42,56] top 8
+    stoneStairsY(-15,47.5,8,8,1,2.2);
+    // the plateau, split around the hidden cave behind the falls
+    cliff(-10.25,62.1,0,15.5,17.7,12);                    // x[-18,-2.5] y[53.25,70.95]
+    cliff(10.25,62.1,0,15.5,17.7,12);                     // x[2.5,18]
+    cliff(0,62.1,0,5,17.7,4);                             // cave floor (top 4)
+    cliff(0,64.2,4,5,13.5,8);                             // behind the cave
+    cliff(0,55.35,6.6,5,4.2,5.4);                         // cave roof
+    S(-2.75,50.6,0,1.7,5.3,4,C_ROCK,C_STONE);             // slick ledge behind the curtain
+    taki(0,52.9,6.4,-5,12);
+    quietZones.push({x:0,y:51,r:10});
+    // the river far below: falling in costs a heart
+    D(0,9,-5,7,78,0.05,C_WATER,C_WATER,0.12);
+    D(0,50.6,-5,7,5.3,0.05,C_WATER,C_WATER,0.12);
+    for(var rk=0;rk<9;rk++)D((rng()-0.5)*5,-24+rk*8.5,-5.4,0.9+rng()*0.9,0.9+rng(),0.8,C_ROCK,C_STONE);
+    // perimeter walls of the gorge
+    cliff(-19,20,0,2,104,15);cliff(19,20,0,2,104,15);
+    cliff(10.75,-31,0,14.5,2,7);cliff(-10.75,-31,0,14.5,2,8);cliff(0,72,0,40,2,16);
+    for(var fy=-30;fy<=70;fy+=5){
+      sugiZ(-22-rng()*2,fy,15,5+rng()*3);sugiZ(22+rng()*2,fy+2,15,5+rng()*3);
+    }
+    // the hut on the west terrace, lanterns, cover
+    koya(-12,22,4,3.2,2.6);
+    pickups.push({kind:'shubox',x:-12,y:20.2,z:4.4,t:0});
+    toro(15.6,-1.2,0);toro(-5.2,14,4);toro(-5.2,30,4);toro(-10,40,4);
+    toro(-2.6,61,12);toro(2.6,61,12);
+    sugiZ(-15,6,4,6);sugiZ(-16,28,4,6.5);sugiZ(14,-20,0,7);
+    crateStack(14.5,8,4);barrel(-8,45,4);
+    // the sanmon on the plateau
+    S(-10.75,64,12,14.5,1.2,2.6,C_WALL,C_KAWARA);
+    S(10.75,64,12,14.5,1.2,2.6,C_WALL,C_KAWARA);
+    templeGate(0,64,6.2,3.4,12);
+    anchor(8,15,8.3);anchor(-12,47.5,8.3);anchor(8,53.6,12.3);
+    // behind the falls: something golden that does not belong here
+    pickups.push({kind:'jinbaori',x:0,y:56.2,z:4.5,t:0});
+    pickups.push({kind:'koban',x:-1.5,y:55,z:4.4,t:0});
+    pickups.push({kind:'koban',x:1.5,y:55.6,z:4.4,t:0});
+    var kb=[[10,-18,0],[14,-8,0],[6,12,4],[-8,18,4],[-10,30,4],[-15,44,8],[-6,58,12],[10,58,12],[10,30,8.4],[-12,22,2.6+4]];
+    for(var k=0;k<kb.length;k++)pickups.push({kind:'koban',x:kb[k][0],y:kb[k][1],z:kb[k][2]+0.4,t:0});
+    pickups.push({kind:'onigiri',x:-13.6,y:24,z:4.4,t:0});
+    jizo(8,-27,0);jizo(-7,13,4);jizo(-12,57.5,12);
     // enemies
-    spawnEnemy('ashigaru',0,-14,0,{patrol:[[-4,-14],[4,-14]]});
-    spawnEnemy('samurai',6,1,0,{patrol:[[6,-1],[6,3]]}); // gate captain, carries the key
-    spawnEnemy('ashigaru',-6,0.5,0,{patrol:[[-10,0.5],[2,0.5]],lantern:true});
-    spawnEnemy('archer',-4.5,10,3.25,{facing:PI});
-    spawnEnemy('archer',11.5,10,3.25,{facing:PI});
-    spawnEnemy('archer',-16,9,5.8,{facing:PI});
-    spawnEnemy('archer',18,23,5.8,{facing:PI});
-    spawnEnemy('ashigaru',0,13,0,{patrol:[[-8,13],[10,13]]});
-    spawnEnemy('ashigaru',0,18,0,{patrol:[[0,16],[0,20]]});
-    spawnEnemy('elite',-2,19,0,{facing:PI});
-    fireflyCluster(-19,0.5,4,6);fireflyCluster(20,-16,3,4);fireflyCluster(22,14,3,4);
-    hintTrigs.push({y:-10,msg:'ARCHERS WATCH THE BRIDGES — the west stones are quieter'});
-    checkpoint=[2,-26,0];
-    player.x=0;player.y=-28;player.z=0.5;
-    exitGate={y:26};
+    spawnEnemy(K('sohei'),10,-14,0,{patrol:[[10,-20],[10,-6]]});
+    spawnEnemy(K('chochin'),8,-3,0,{patrol:[[14,-3],[6,-3]],lantern:true});
+    spawnEnemy(K('sohei'),7,10,4,{patrol:[[7,7],[7,13]]});
+    spawnEnemy(K('archer'),9,24,8,{facing:-PI/2});
+    spawnEnemy(K('sohei'),-9,20,4,{patrol:[[-9,16],[-9,34]]});
+    spawnEnemy(K('chochin'),-12,27,4,{patrol:[[-12,27],[-6,31]],lantern:true});
+    spawnEnemy(K('sohei'),-6,58,12,{patrol:[[-12,58.5],[8,58.5]]});
+    spawnEnemy(K('sohei'),-3.4,62.6,12,{facing:PI});
+    spawnEnemy(K('sohei'),3.4,62.6,12,{facing:PI});
+    hintTrigs.push({y:-25,msg:'KEIKOKU - A FALL INTO THE RIVER COSTS A HEART'});
+    hintTrigs.push({y:14,msg:'THE FALLS ROAR - NEAR THEM, NO ONE HEARS YOUR STEPS'});
+    checkpoint=[10,-27,0];
+    player.x=10;player.y=-27;player.z=0.5;
+    exitGate={y:67};
   }
 
-  // --- Zone 3: the palace (NINOMARU) — interior infiltration ---
+  // --- Zone 3: the cliff temple (YAMADERA) — hall on stilts, pagoda, inner sanctuary ---
+  function hondo(){ // main hall on a stage (butai) that juts out over the drop on a lattice of pillars
+    S(15,8,3.6,18,14,0.4,C_PLANK,C_PLANK);                // stage x[6,24] y[1,15] top 4
+    var px=[6.4,10.2,14,17.8,21.6,23.6],py=[1.4,8,14.6];
+    for(var i=0;i<px.length;i++)for(var j=0;j<py.length;j++){
+      var deep=px[i]>16;
+      D(px[i],py[j],deep?-14:0,0.42,0.42,deep?17.6:3.6,C_WOOD,C_WOOD);
+    }
+    S(15,1.4,1.9,18,0.5,0.22,C_WOOD,C_PLANK);S(15,14.6,1.9,18,0.5,0.22,C_WOOD,C_PLANK); // nuki beams
+    for(var nz=-2;nz>=-11;nz-=4.5){D(19.8,1.4,nz,8,0.3,0.25,C_WOOD,C_WOOD);D(19.8,14.6,nz,8,0.3,0.25,C_WOOD,C_WOOD);D(21.6,8,nz,0.3,13.2,0.25,C_WOOD,C_WOOD);}
+    D(24,8,4,0.12,14,0.75,C_SHU,C_SHU);D(20,1,4,8,0.12,0.75,C_SHU,C_SHU);D(20,15,4,8,0.12,0.75,C_SHU,C_SHU);
+    // hall body
+    S(15,13.4,4,13,0.4,3.4,C_WALL,C_WOOD);
+    S(8.7,9,4,0.4,8.8,3.4,C_WALL,C_WOOD);
+    S(21.3,9,4,0.4,8.8,3.4,C_WALL,C_WOOD);
+    for(var f=0;f<6;f++)D(9+f*2.4,4.8,4,0.28,0.28,3.4,C_SHU,C_SHU);
+    D(15,4.8,6.7,13,0.3,0.7,C_WOOD,C_WOOD);
+    D(15,9,4.0,12,8.4,0.02,C_TATAMI,C_TATAMI);
+    S(15,12.2,4,4,1.4,0.9,C_WOOD,[0.10,0.09,0.09]);
+    D(15,12.3,4.9,0.9,0.7,1.5,C_GOLD,C_GOLD,0.15);
+    andon(11,11.8,4.6);andon(19,11.8,4.6);
+    S(15,9,7.4,15.6,11.4,0.3,C_KAWARA,C_KAWARA);
+    gableRoof(15,9,7.68,16,11.8,2.0,C_KAWARA,0);
+    SCOL(15,9,7.7,15.2,5.9,0.4);
+    stoneStairsY(9,-4.75,0,8,1,3);                        // front stairs from the path
+    anchor(23,2,4.5);anchor(8,14.4,7.9);
+  }
+  function okunoin(){ // inner sanctuary on its terrace: the scroll rests on the altar
+    S(0,33,0,16,10,3,C_ROCK,C_STONE);                     // terrace x[-8,8] y[28,38] top 3
+    stoneStairsY(0,23.75,0,6,1,3);
+    S(0,37.6,3,8.4,0.4,2.6,C_WALL,C_WOOD);
+    S(-4,34.3,3,0.4,6.6,2.6,C_WALL,C_WOOD);
+    S(4,34.3,3,0.4,6.6,2.6,C_WALL,C_WOOD);
+    D(-3,31,3,0.26,0.26,2.6,C_SHU,C_SHU);D(3,31,3,0.26,0.26,2.6,C_SHU,C_SHU);
+    S(0,34.2,5.6,9.6,8.0,0.25,C_KAWARA,C_KAWARA);
+    gableRoof(0,34.2,5.83,10,8.4,1.3,C_KAWARA,0);
+    D(0,34.3,3.0,7.6,6.4,0.02,C_TATAMI,C_TATAMI);
+    S(0,36.4,3,2.2,1.0,0.8,C_WOOD,[0.10,0.09,0.09]);     // altar top 3.8
+    andon(-2.6,36.4,3.5);andon(2.6,36.4,3.5);
+    pickups.push({kind:'makimono',x:0,y:36.3,z:4.15,t:0});
+    toro(-2.6,24.2,0);toro(2.6,24.2,0);toro(-6.4,29,3);toro(6.4,29,3);
+  }
   function buildZone3(){
     clearZone();
-    S(0,0,-1,58,52,1,C_DIRT,C_DIRT);
-    // approach street + gardens
-    D(2,-14,0.02,4,24,0.02,C_STONE,C_STONE);
-    S(-17,-15,-1,12,9,0.62,C_ROCK,[0.05,0.08,0.15]); // pond basin — wade it
-    D(-17,-15,-0.36,12,9,0.02,C_WATER,C_WATER,0.15);
-    S(-17,-15,-0.3,1.4,9.6,0.3,C_WOOD,[0.30,0.22,0.15,2]); // plank over the pond
-    S(-23,-12,0,1.6,1.4,1.2,C_ROCK,C_STONE);S(-12,-19,0,1.2,1.2,0.9,C_ROCK,C_STONE);
-    D(12,-14,0.02,14,8,0.02,[0.55,0.55,0.6],[0.62,0.62,0.66]);
-    S(10,-16,0,1.6,1.4,1.2,C_ROCK,C_STONE);S(14,-12,0,1.2,1.2,0.8,C_ROCK,C_STONE);S(16,-15,0,1.0,1.0,1.5,C_ROCK,C_STONE);
-    sakuraTree(-23,-8);sakuraTree(-10,-22);sakuraTree(20,-20);sakuraTree(24,8);sakuraTree(-24,16);
-    torii(2,-20,2.8);
-    // compound wall (entrance arch x in [-2,5])
-    S(-14.5,-2,0,25,1.2,2.6,C_WALL,C_KAWARA);
-    S(16,-2,0,22,1.2,2.6,C_WALL,C_KAWARA);
-    S(-27,11,0,1.2,27,2.6,C_WALL,C_KAWARA);
-    S(27,11,0,1.2,27,2.6,C_WALL,C_KAWARA);
-    S(-15,24,0,24,1.2,2.6,C_WALL,C_KAWARA);
-    S(15,24,0,24,1.2,2.6,C_WALL,C_KAWARA);
-    S(0,24,2.6,7,2.4,0.5,C_KAWARA,C_KAWARA_L);
-    gableRoof(0,24,3.08,7.6,3.0,0.7,C_KAWARA,0);
-    gateDoor(0,24,0,5,0.7,2.6);
-    // goten palace shell
-    S(0,3.2,0,26,1.6,0.45,C_WOOD,[0.30,0.22,0.15,2]); // engawa porch
-    S(2,2.1,0,2.4,0.8,0.22,C_WOOD,[0.30,0.22,0.15,2]);
-    wallX(-12,0.5,4,0,2.6,0.4);wallX(3.5,12,4,0,2.6,0.4);      // south + genkan
-    wallX(-12,-1.2,20,0,2.6,0.4);wallX(1.2,12,20,0,2.6,0.4);   // north + rear door
-    wallY(-12,4,20,0,2.6,0.4);wallY(12,4,20,0,2.6,0.4);
-    S(0,12,2.6,25,17.4,0.35,C_KAWARA,C_KAWARA);
-    gableRoof(0,12,2.95,25.4,14.6,1.5,C_KAWARA,0); // long sweeping silhouette
-    SCOL(0,12,2.95,24,7.4,0.7);
-    W2(-6,4,1.2,3,1.6,3,C_ANDON[0],C_ANDON[1],C_ANDON[2],0.5);
-    W2(8,4,1.2,3,1.6,3,C_ANDON[0],C_ANDON[1],C_ANDON[2],0.45);
-    // interior floor + partitions (central corridor, two rooms each side)
-    S(0,12,0,23.2,15.2,0.45,C_WOOD,[0.32,0.24,0.16,2]);
-    wallY(-1.6,4.4,7,0.45,2.15,0.3);wallY(-1.6,9,14,0.45,2.15,0.3);wallY(-1.6,16,19.6,0.45,2.15,0.3);
-    wallY(1.6,4.4,6,0.45,2.15,0.3);wallY(1.6,8,15,0.45,2.15,0.3);wallY(1.6,17,19.6,0.45,2.15,0.3);
-    wallX(-11.6,-1.6,12,0.45,2.15,0.3);
-    wallX(1.6,11.6,11,0.45,2.15,0.3);
-    // tatami + nightingale boards
-    D(-6.6,8,0.455,9.4,6.8,0.012,C_TATAMI,C_TATAMI);
-    D(-6.6,16,0.455,9.4,6.8,0.012,C_TATAMI,C_TATAMI);
-    D(6.6,7.5,0.455,9.4,5.6,0.012,C_TATAMI,C_TATAMI);
-    D(6.6,15.5,0.455,9.4,7.6,0.012,C_TATAMI,C_TATAMI);
-    squeakBoard(0,9.5,0.45,3.0,1.6);
-    squeakBoard(0,13.5,0.45,3.0,1.6);
-    squeakBoard(2.6,7,0.45,1.8,1.8);
-    // interior light + furnishing
-    andon(0,5.5,1.6);andon(0,17,1.6);andon(-7,16,1.6);andon(7,7,1.6);andon(7,15,1.6);
-    D(-6,18.8,0.45,4,0.15,1.5,C_GOLD,C_GOLD,0.25); // gilded byobu in the shoin
-    S(8,5.2,0.45,1.2,0.7,0.6,C_WOOD,[0.3,0.22,0.15]); // chest
-    levers.push({x:-9,y:17,z:1.5,on:false,gateIdx:0}); // rear-gate bolt, in the shoin
-    // treasure room loot
-    var tk=[[5,6],[6.2,7],[7.4,5.5],[8.6,6.5],[5.5,8.2]];
-    for(var t3=0;t3<tk.length;t3++)pickups.push({kind:'koban',x:tk[t3][0],y:tk[t3][1],z:0.85,t:0});
-    pickups.push({kind:'shubox',x:9.5,y:6,z:0.9,t:0});
-    pickups.push({kind:'onigiri',x:10.4,y:8,z:0.85,t:0});
-    // outdoor pickups
-    var kb3=[[2,-22,0.4],[2,-10,0.4],[-14,-14,0.1],[14,-10,0.4],[8,-5,0.4],
-             [-8,-5,0.4],[8,22,0.4],[-8,22,0.4],[-19,-15,0.05],[6,12,3.35],[-6,12,3.35]];
-    for(var k3=0;k3<kb3.length;k3++)pickups.push({kind:'koban',x:kb3[k3][0],y:kb3[k3][1],z:kb3[k3][2],t:0});
-    pickups.push({kind:'onigiri',x:2,y:-6,z:0.4,t:0});
-    jizo(5,-22,0);jizo(6,0,0);jizo(-4,22,0);
-    // lighting outside
-    chochin(-2.6,-2,2.2);chochin(5.6,-2,2.2);
-    chochin(4.2,-14,1.6);chochin(-0.2,-8,1.6);
-    chochin(-2.8,23.4,2.2);chochin(2.8,23.4,2.2);
-    chochin(-4,2.6,1.9);chochin(8,2.6,1.9);
-    anchor(0,2.7,3.2);anchor(0,23.4,3.4);anchor(12.6,12,3.2);
+    skyCastle=1;
+    S(-7,6,-1,46,72,1,C_DIRT,C_DIRT);                     // plateau x[-30,16] y[-30,42]
+    D(0,-2,0.02,3.2,52,0.02,C_STONE,C_STONE);             // approach y[-28,24]
+    D(-9,8,0.025,16,3,0.02,C_STONE,C_STONE);              // west branch to the pagoda
+    D(5,-5.5,0.025,7,2.4,0.02,C_STONE,C_STONE);           // east branch to the hall stairs
+    templeGate(0,-29.6,5.2,3.2);
+    toro(-2.4,-20);toro(2.4,-20);toro(-2.4,-8);toro(2.4,-8);toro(-2.4,4);toro(2.4,4);
+    temizuya(-6,-14);
+    hondo();
+    var top=pagoda(-18,8);
+    shoro(-7,18);
+    okunoin();
+    // the drop to the east: a fence you can still fall past
+    for(var fy=-28;fy<=40;fy+=2){if(fy>0&&fy<16)continue;D(15.8,fy,0,0.1,0.1,0.9,C_WOOD,C_WOOD);}
+    D(15.8,-14,0.7,0.06,28,0.06,C_WOOD,C_WOOD);D(15.8,28,0.7,0.06,24,0.06,C_WOOD,C_WOOD);
+    for(var v=0;v<14;v++)sugiZ(20+rng()*22,-30+v*5.5+rng()*3,-14,7+rng()*5);
+    // walls of the mountain
+    cliff(-31,6,0,2,74,10);cliff(-7,43,0,50,2,10);cliff(-7,-31,0,46,2,6);
+    for(var wy=-30;wy<=42;wy+=4.5)sugiZ(-34-rng()*3,wy,10,6+rng()*4);
+    for(var wx=-30;wx<=14;wx+=4.5)sugiZ(wx,46+rng()*2,10,6+rng()*4);
+    sugi(-24,-20,8);sugi(-26,-6,7.5);sugi(-24,26,8);sugi(-13,31,7);sugi(10,30,7.5);
+    // pickups: the pagoda rewards a climb
+    pickups.push({kind:'koban',x:-18,y:6.7,z:top+0.4,t:0});
+    pickups.push({kind:'koban',x:-16.7,y:8,z:top+0.4,t:0});
+    pickups.push({kind:'koban',x:-19.3,y:8,z:top+0.4,t:0});
+    pickups.push({kind:'shubox',x:12,y:8,z:0.4,t:0});
+    pickups.push({kind:'onigiri',x:-6,y:-12.8,z:0.4,t:0});
+    var kb=[[0,-22],[-2,-6],[2,6],[-12,8],[12,-5.5],[15,3,4],[19,10,4],[-7,20,0],[0,26,2.0]];
+    for(var k=0;k<kb.length;k++)pickups.push({kind:'koban',x:kb[k][0],y:kb[k][1],z:(kb[k][2]||0)+0.4,t:0});
+    jizo(2.6,-26,0);jizo(-12,0,0);jizo(-11,14,0);
     // enemies
-    spawnEnemy('samurai',2,-6,0,{patrol:[[2,-9],[2,-3]]});
-    spawnEnemy('ashigaru',-12,-14,0,{patrol:[[-14,-12],[-8,-18]]});
-    spawnEnemy('ashigaru',12,-12,0,{patrol:[[8,-12],[16,-12]]});
-    spawnEnemy('ashigaru',2,0,0,{patrol:[[6,0],[-2,0]]});
-    spawnEnemy('archer',-8,4.5,2.95,{facing:PI});
-    spawnEnemy('ashigaru',0,7,0.45,{patrol:[[0,6],[0,18]]});
-    spawnEnemy('elite',-6,16,0.45,{facing:-PI/2});
-    spawnEnemy('elite',7,13,0.45,{patrol:[[4,13],[10,17]]});
-    spawnEnemy('ashigaru',0,22,0,{patrol:[[-6,22],[6,22]]});
-    spawnEnemy('ashigaru',-18,3,0,{patrol:[[-18,0],[-18,6]]});
-    fireflyCluster(-17,-15,5,9);fireflyCluster(12,-14,4,5);fireflyCluster(-24,16,3,4);
-    hintTrigs.push({y:0,msg:'NIGHTINGALE FLOORS SING — cross them slowly (SHIFT)'});
-    checkpoint=[5,-22,0];
-    player.x=0;player.y=-24;player.z=0.5;
-    exitGate={y:25.8};
-  }
-
-  // --- Zone 4: the keep (TENSHU) — four floors to the throne room ---
-  function buildZone4(){
-    clearZone();
-    S(0,-1,-1,50,42,1,C_DIRT,C_STONE);
-    D(0,-12,0.02,4,18,0.02,C_STONE,C_STONE);
-    sakuraTree(-16,-16);sakuraTree(16,-14);sakuraTree(-20,-4);sakuraTree(20,-2);
-    torii(0,-19,2.8);
-    well(12,-9);
-    crateStack(-12,-7);barrel(-10,-5.4,0);
-    // stone base + parapet + stairs
-    S(0,8,0,22,16,3,C_STONE,C_STONE);
-    S(-11,8,3,0.4,16,1.2,C_WALL,C_KAWARA);
-    S(11,8,3,0.4,16,1.2,C_WALL,C_KAWARA);
-    S(0,16,3,22,0.4,2.6,C_WALL,C_KAWARA);
-    S(-9.1,0,3,3.8,0.4,1.2,C_WALL,C_KAWARA);
-    S(3.1,0,3,15.8,0.4,1.2,C_WALL,C_KAWARA);
-    stoneStairsY(-6,-3.8,0,6,1,1.8);
-    // ===== the keep: 1F shell (floor = base top, z3) =====
-    wallX(-7,1,2,3,2.7,0.5);wallX(3.4,7,2,3,2.7,0.5); // south + entrance
-    S(0,15,3,14,0.5,2.7,C_WALL,C_WALL);
-    S(-7,8.5,3,0.5,13,2.7,C_WALL,C_WALL);
-    S(7,5,3,0.5,6,2.7,C_WALL,C_WALL);
-    S(7,12.3,3,0.5,5.4,2.7,C_WALL,C_WALL);
-    S(7,8.8,3,0.5,1.6,1.2,C_WALL,C_WALL);   // east window sill (open z4.2-5.4)
-    S(7,8.8,5.4,0.5,1.6,0.3,C_WALL,C_WALL);
-    // 2F floor / 1F ceiling + eave ring (stairwell gap on the west)
-    S(1.65,8.5,5.7,12.5,14.8,0.4,C_KAWARA,[0.32,0.24,0.16,2]);
-    S(-7.25,8.5,5.7,1.3,14.8,0.4,C_KAWARA,C_KAWARA);
-    S(-5.6,5.3,5.7,2.0,8.4,0.4,C_KAWARA,[0.32,0.24,0.16,2]);
-    S(-5.6,14.95,5.7,2.0,1.9,0.4,C_KAWARA,[0.32,0.24,0.16,2]);
-    tierRoofBand(0,8.5,6.1,15.8,14.8,13.2,12.2,0.5,C_KAWARA);
-    stairsY(-5.6,13.0,3,6,-1,1.8);
-    S(-7,11.7,5.7,0.5,5.6,2.9,C_WALL,C_WALL); // shell wall continues above the 1F west face
-    S(-5.3,15,5.7,4.8,0.5,2.9,C_WALL,C_WALL); // ...and above the 1F north face
-    crateStack(4,13,3);barrel(5.5,11.8,3);barrel(-4,4,3);
-    squeakBoard(2.2,3.6,3,2.4,1.6);
-    andon(-4,8,4.2);andon(4,12,4.2);andon(2.2,4.6,4.0);
-    // ===== 2F shell (floor 6.1) =====
-    S(0,2.6,6.1,12.8,0.5,2.5,C_WALL,C_WALL);
-    S(-3.7,14.4,6.1,5.4,0.5,2.5,C_WALL,C_WALL);
-    S(3.7,14.4,6.1,5.4,0.5,2.5,C_WALL,C_WALL);
-    S(0,14.4,6.1,2,0.5,1.0,C_WALL,C_WALL);  // north window sill (open z7.1-8.4)
-    S(0,14.4,8.4,2,0.5,0.2,C_WALL,C_WALL);
-    S(-6.4,8.5,6.1,0.5,11.8,2.5,C_WALL,C_WALL);
-    S(6.4,8.5,6.1,0.5,11.8,2.5,C_WALL,C_WALL);
-    squeakBoard(-3.5,8.5,6.1,2.4,5);
-    squeakBoard(2,12,6.1,5,1.6);
-    andon(0,4,7.3);andon(0,13,7.3);
-    // 3F floor + eave (stairwell on the east)
-    S(-1.5,8.5,8.6,11.8,13.8,0.4,C_KAWARA,[0.32,0.24,0.16,2]);
-    S(6.9,8.5,8.6,1.0,13.8,0.4,C_KAWARA,C_KAWARA);
-    S(5.4,5.05,8.6,2.0,6.9,0.4,C_KAWARA,[0.32,0.24,0.16,2]);
-    S(5.4,14.7,8.6,2.0,1.4,0.4,C_KAWARA,[0.32,0.24,0.16,2]);
-    tierRoofBand(0,8.5,9.0,14.8,13.8,12.0,11.0,0.5,C_KAWARA);
-    stairsY(5.4,13.0,6.1,6,-1,1.8);
-    S(6.4,11.7,8.6,0.5,5.6,2.9,C_WALL,C_WALL); // shell wall continues above the 2F east face
-    S(5,14.4,8.6,4.8,0.5,2.9,C_WALL,C_WALL);  // ...and above the 2F north face
-    // ===== 3F shell (floor 9.0) — armory =====
-    S(0,3.2,9,11.6,0.5,2.5,C_WALL,C_WALL);
-    S(0,13.8,9,11.6,0.5,2.5,C_WALL,C_WALL);
-    S(-5.8,5.1,9,0.5,3.8,2.5,C_WALL,C_WALL);
-    S(-5.8,11.4,9,0.5,4.8,2.5,C_WALL,C_WALL);
-    S(-5.8,8,9,0.5,2,1.0,C_WALL,C_WALL);    // west window sill (open z10-11.2)
-    S(-5.8,8,11.2,0.5,2,0.3,C_WALL,C_WALL);
-    S(5.8,8.5,9,0.5,10.6,2.5,C_WALL,C_WALL);
-    D(3,13.2,9,3,0.3,1.4,C_WOOD,C_WOOD); // weapon rack
-    D(4.2,13.0,9.6,0.04,0.04,1.1,[0.8,0.82,0.9],[0.8,0.82,0.9],0.2);
-    squeakBoard(0,8.5,9,2.4,2.4);
-    andon(-4,5,10.2);andon(4,11,10.2);
-    jizo(4.5,4.5,9); // last rest before the lord
-    // 4F floor (stairwell west)
-    S(2.0,8.5,11.5,9.6,12.6,0.4,C_KAWARA,C_TATAMI);
-    S(-5.8,8.5,11.5,2.0,12.6,0.4,C_KAWARA,C_KAWARA);
-    S(-3.8,5.85,11.5,2.0,7.3,0.4,C_KAWARA,C_TATAMI);
-    S(-3.8,14.15,11.5,2.0,1.3,0.4,C_KAWARA,C_TATAMI);
-    tierRoofBand(0,8.5,11.9,13.6,12.6,10.8,9.8,0.5,C_KAWARA);
-    stairsY(-3.8,12.5,9.0,6,-1,1.8);
-    S(-3.8,13.8,11.5,3.4,0.5,3.0,C_WALL,C_WALL); // shell wall continues above the 3F north face
-    // ===== 4F shell — GOZA-NO-MA, the throne room (floor 11.9) =====
-    S(0,3.8,11.9,10.4,0.5,3.2,C_WALL,C_WALL);
-    S(0,13.2,11.9,10.4,0.5,3.2,C_WALL,C_WALL);
-    S(-5.2,5.4,11.9,0.5,3.2,3.2,C_WALL,C_WALL);
-    S(-5.2,11.6,11.9,0.5,3.2,3.2,C_WALL,C_WALL);
-    S(-5.2,8.5,11.9,0.5,3,1.1,C_WALL,C_WALL);
-    S(-5.2,8.5,14.2,0.5,3,0.9,C_WALL,C_WALL);
-    S(5.2,5.4,11.9,0.5,3.2,3.2,C_WALL,C_WALL);
-    S(5.2,11.6,11.9,0.5,3.2,3.2,C_WALL,C_WALL);
-    S(5.2,8.5,11.9,0.5,3,1.1,C_WALL,C_WALL);
-    S(5.2,8.5,14.2,0.5,3,0.9,C_WALL,C_WALL);
-    // roof + golden shachihoko
-    S(0,8.5,15.1,13.5,12.5,0.5,C_KAWARA,C_KAWARA);
-    gableRoof(0,8.5,15.58,13.9,12.9,1.7,C_KAWARA,0);
-    D(-4.2,8.5,17.18,0.5,0.4,0.7,C_GOLD,C_GOLD,0.5);
-    D(4.2,8.5,17.18,0.5,0.4,0.7,C_GOLD,C_GOLD,0.5);
-    // throne dais + pillars + braziers
-    S(0,11.5,11.9,6,2.6,0.4,C_WOOD,C_TATAMI);
-    D(0,12.9,12.3,5,0.15,1.6,C_GOLD,C_GOLD,0.3);
-    S(-3.4,6,11.9,0.6,0.6,3.2,C_WOOD,C_WOOD);
-    S(3.4,6,11.9,0.6,0.6,3.2,C_WOOD,C_WOOD);
-    S(-3.4,10.6,11.9,0.6,0.6,3.2,C_WOOD,C_WOOD);
-    S(3.4,10.6,11.9,0.6,0.6,3.2,C_WOOD,C_WOOD);
-    andon(-4.2,4.8,13.1);andon(4.2,4.8,13.1);andon(-2,10.4,12.9);andon(2,10.4,12.9);
-    // outside line: scale the eaves to the windows
-    anchor(-11.6,8,3.5);anchor(7.7,8.8,4.9);anchor(0,15.0,7.8);anchor(7.5,8.5,8.8);anchor(-6.2,8,10.7);
-    // lighting outside
-    chochin(-2,-2,2.0);chochin(2,-2,2.0);
-    chochin(-7,0.6,3.9);chochin(2.2,1.4,4.2);
-    chochin(-10,-16,1.6);chochin(10,-16,1.6);
-    // pickups
-    var kb4=[[-4,-12,0.4],[6,-7,0.4],[-12,-12,0.4],[0,-6,0.4],[14,-4,0.4],
-             [8,1.6,3.4],[-9,14,3.4],[5,8,3.4],[-5,5,3.4],
-             [0,8.5,6.5],[4,4,6.5],
-             [2,6,9.4],[3.4,7,9.4],[-3,11,9.4],[0,12,9.4]];
-    for(var k4=0;k4<kb4.length;k4++)pickups.push({kind:'koban',x:kb4[k4][0],y:kb4[k4][1],z:kb4[k4][2],t:0});
-    pickups.push({kind:'shubox',x:-4,y:10,z:9.4,t:0});
-    pickups.push({kind:'onigiri',x:-5,y:13.5,z:3.4,t:0});
-    pickups.push({kind:'onigiri',x:5,y:12.5,z:6.5,t:0});
-    pickups.push({kind:'onigiri',x:-4.6,y:6.5,z:9.4,t:0});
-    jizo(4,-18,0);
-    // enemies
-    spawnEnemy('ashigaru',0,-8,0,{patrol:[[-8,-8],[8,-8]],lantern:true});
-    spawnEnemy('ashigaru',0,-14,0,{patrol:[[10,-14],[-10,-14]]});
-    spawnEnemy('samurai',-6,-6,0,{facing:PI});
-    spawnEnemy('ashigaru',0,4.5,3,{patrol:[[-4,4.5],[4,4.5]]});
-    spawnEnemy('ashigaru',4,12,3,{facing:-PI/2});
-    spawnEnemy('elite',0,5,6.1,{patrol:[[-2,5],[4,5]]});
-    spawnEnemy('elite',0,12,6.1,{patrol:[[3,12],[-3,12]]});
-    spawnEnemy('archer',4,8,6.1,{facing:-PI/2});
-    spawnEnemy('samurai',0,8,9,{patrol:[[-3,6],[3,11]]});
-    spawnEnemy('tono',0,11.5,12.3,{facing:PI});
-    bossActive=false;
-    fireflyCluster(-16,-16,3,5);fireflyCluster(16,-14,3,5);fireflyCluster(-20,-4,3,4);
-    hintTrigs.push({y:-2,msg:'THE KEEP — take the stairs within, or scale the eaves without'});
-    checkpoint=[4,-18,0];
-    player.x=0;player.y=-20;player.z=0.5;
+    spawnEnemy(K('sohei'),0,-16,0,{patrol:[[0,-20],[0,-6]]});
+    spawnEnemy(K('chochin'),2.4,-2,0,{patrol:[[3.4,-4],[3.4,8]],lantern:true});
+    spawnEnemy(K('archer'),-15.4,6,2.92,{facing:PI/2});
+    spawnEnemy(K('sohei'),12,2.8,4,{patrol:[[10,2.8],[20,2.8]]});
+    spawnEnemy(K('chochin'),15,8,4,{patrol:[[11,8],[19,8]],lantern:true});
+    spawnEnemy(K('sohei'),-7,15.4,0,{facing:PI});
+    spawnEnemy(K('sohei'),-6,21.5,0,{patrol:[[-6,21.5],[6,21.5]]});
+    spawnEnemy(K('kashira'),0,30,3,{facing:PI});
+    hintTrigs.push({y:-24,msg:'YAMADERA - THE SCROLL LIES IN THE INNER SANCTUARY, NORTH'});
+    hintTrigs.push({y:20,msg:'THE TENGU-MASKED HEAD MONK GUARDS THE STAIRS'});
+    checkpoint=[0,-26,0];
+    player.x=0;player.y=-26;player.z=0.5;
     exitGate=null;
   }
 
@@ -2712,8 +2604,7 @@
     curZone=n;
     if(n===0)buildZone1();
     else if(n===1)buildZone2();
-    else if(n===2)buildZone3();
-    else buildZone4();
+    else buildZone3();
     bakeStatic();
     player.vx=player.vy=player.vz=0;
     player.grappling=false;player.atkPhase=0;player.combo=0;player.dashT=0;
@@ -3170,6 +3061,14 @@
       else if(pk.kind==='scroll1'||pk.kind==='scroll2'){
         dynBoxRot(pk.x,pk.y,pz+0.1,0.07,0.22,0.07,_time*1.5,0,0,[0.9,0.85,0.7],0.25);
         dynBoxRot(pk.x,pk.y,pz+0.1,0.085,0.06,0.085,_time*1.5,0,0,C_GOLD,0.7);
+      }
+      else if(pk.kind==='makimono'){
+        dynBoxRot(pk.x,pk.y,pz+0.05,0.09,0.30,0.09,_time*0.8,0,0,[0.92,0.86,0.70],0.35);
+        dynBoxRot(pk.x,pk.y,pz+0.05,0.11,0.07,0.11,_time*0.8,0,0,C_GOLD,0.8);
+      }
+      else if(pk.kind==='jinbaori'){ // the Lord's golden coat, folded where no one would look
+        dynBoxRot(pk.x,pk.y,pz,0.34,0.22,0.06,0.4,0,0,C_GOLD,0.45);
+        dynBoxRot(pk.x,pk.y,pz+0.07,0.30,0.05,0.02,0.4,0,0,[0.60,0.12,0.12],0.2);
       }
       else if(pk.kind==='shubox'){
         dynBoxRot(pk.x,pk.y,pz,0.18,0.18,0.14,0,0,0,C_WOOD,0);
@@ -3866,7 +3765,7 @@
 
   // ===== GAME FLOW =====
   function startGame(){
-    koban=0;kills=0;stealthKills=0;alertCount=0;gameTime=0;
+    koban=0;kills=0;stealthKills=0;alertCount=0;gameTime=0;secrets=0;
     player.maxHp=3;player.hasDouble=true;player.hasHook=true;
     resetPlayer();
     manualPause=false;bossActive=false;
@@ -3972,40 +3871,18 @@
 
   // ===== AI TEST (plays the route through all three zones) =====
   var AI_ROUTES=[
-    // Zone 1: main street north, cling demo at the garden wall, lever, gate
-    [{x:0,y:-50},{x:-6,y:-44},{x:-6,y:-34},{x:-8,y:-28.6},
-     {x:-10,y:-26.7,cling:true,fx:0,fy:1},
-     {x:-6,y:-22},{x:-6,y:-12},{x:-6,y:-2},{x:-6,y:6},
-     {x:-6,y:12},{x:-6,y:22},{x:1,y:23.5},{x:1,y:25.8,lever:true},
-     {x:-6,y:27},{x:-6,y:31.5}],
-    // Zone 2: bridge 1, kill the captain, bridge 2, yard, lever, north gate
-    [{x:0,y:-24},{x:-4,y:-14},{x:-4,y:-8.6},{x:-4,y:-3.2},
-     {x:6,y:0.5,kill:'samurai'},
-     {x:6,y:3},{x:6,y:8.6},{x:6,y:11},{x:6,y:13},
-     {x:12,y:19.2,lever:true},
-     {x:-2,y:19},{x:-2,y:23},{x:0,y:27}],
-    // Zone 3: arch, genkan, corridor, shoin lever, rear door, rear gate
-    [{x:2,y:-18},{x:2,y:-8},{x:2,y:-3},{x:2,y:0.5},
-     {x:2,y:2.8},{x:2,y:5,z:0.45},
-     {x:0,y:6.5,z:0.45},{x:0,y:13.6,z:0.45},
-     {x:-0.8,y:15,z:0.45},{x:-4,y:15.5,z:0.45},
-     {x:-8.6,y:17,z:0.45,lever:true},
-     {x:-4,y:15,z:0.45},{x:-0.4,y:15,z:0.45},
-     {x:0,y:18.5,z:0.45},{x:0,y:21},{x:0,y:23.2},{x:0,y:25.8}],
-    // Zone 4: yard, base stairs, 1F-3F interior stairs, throne room
-    [{x:0,y:-16},{x:-6,y:-9},{x:-6,y:-5},
-     {x:-6,y:-1.8,z:1.5},{x:-6,y:0.8,z:3},
-     {x:-3,y:1.2,z:3},{x:2.2,y:1.2,z:3},{x:2.2,y:3.6,z:3},
-     {x:0,y:6,z:3},{x:-3.4,y:9.5,z:3},{x:-3.4,y:13.0,z:3},
-     {x:-5.6,y:14.05,z:3},
-     {x:-5.6,y:10.2,z:5.5},{x:-5.6,y:8.6,z:6.1},
-     {x:-3,y:6.5,z:6.1},{x:2,y:6,z:6.1},
-     {x:2.5,y:13.2,z:6.1},{x:5.4,y:13.75,z:6.1},
-     {x:5.4,y:10.2,z:8.6},{x:5.4,y:8.6,z:9.0},
-     {x:4.2,y:4.8,z:9.0},
-     {x:-1.8,y:13.0,z:9.0},{x:-3.8,y:13.25,z:9.0},
-     {x:-3.8,y:9.6,z:11.4},{x:-3.8,y:8.6,z:11.9},
-     {x:0,y:9.2,z:11.9,boss:true}]
+    // Zone 1 (FUMOTO): the bamboo path, the town street, the booth lever, the gate
+    [{x:0,y:-55},{x:0,y:-53},{x:-6,y:-45},{x:-6,y:-38},{x:4,y:-31},{x:4,y:-25},{x:0,y:-19},
+     {x:0,y:-12},{x:0,y:0},{x:0,y:10},{x:-4,y:15.5},{x:-7,y:17.6},{x:-7,y:19.3,lever:true},
+     {x:-7,y:17.4},{x:0,y:19},{x:0,y:23.5},{x:0,y:27.5}],
+    // Zone 2 (KEIKOKU): east bank, stairs, rope bridge, west terrace, two stairs, the sanmon
+    [{x:10,y:-24},{x:10,y:-12},{x:12,y:-3},{x:12,y:-0.6},{x:12,y:3,z:2},{x:12,y:7.5,z:4},
+     {x:6,y:10,z:4},{x:2,y:10,z:4},{x:-2,y:10,z:4},{x:-6,y:11,z:4},{x:-8,y:15,z:4},
+     {x:-8.6,y:26,z:4},{x:-13,y:34,z:4},{x:-15,y:35.4,z:4},{x:-15,y:39,z:6},{x:-15,y:43.5,z:8},
+     {x:-15,y:46.6,z:8},{x:-15,y:50,z:10},{x:-15,y:54.6,z:12},{x:-10,y:58,z:12},{x:0,y:61,z:12},{x:0,y:68,z:12}],
+    // Zone 3 (YAMADERA): the approach, the forecourt, the sanctuary stairs, the head monk, the scroll
+    [{x:0,y:-24},{x:0,y:-14},{x:0,y:-2},{x:0,y:10},{x:0,y:18},{x:0,y:22.6},
+     {x:0,y:25,z:1.5},{x:0,y:28.6,z:3},{x:0,y:30,z:3,kill:'kashira'},{x:0,y:33,z:3},{x:0,y:35.6,z:3}]
   ];
   function aiNearestWp(){
     var route=AI_ROUTES[curZone]||[];
