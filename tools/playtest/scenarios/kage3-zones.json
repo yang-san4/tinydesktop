@@ -1,0 +1,107 @@
+[
+ [
+  "waitfor",
+  "window._td&&_td.stageReady",
+  20000
+ ],
+ [
+  "eval",
+  "_td.games.kage3.start();_td.pump(10);'started'"
+ ],
+ [
+  "eval",
+  "(function(){var t=_kage3Test;if(t.state().zone!==0)t.zone(0);t.warp(0,-56,0.3);t.aim(0,-0.18);_td.pump(160,function(){t.aim(0,-0.18);});var s=t.state();return [s.zone,s.x.toFixed(1),s.y.toFixed(1),s.z.toFixed(1),s.gameState];})()"
+ ],
+ [
+  "shot",
+  ".hl/playtest/kage3-zones/01-fumoto-start.png"
+ ],
+ [
+  "eval",
+  "(function(){var t=_kage3Test;if(t.state().zone!==0)t.zone(0);t.warp(-6,-41,0.3);t.aim(0.7,-0.12);_td.pump(160,function(){t.aim(0.7,-0.12);});var s=t.state();return [s.zone,s.x.toFixed(1),s.y.toFixed(1),s.z.toFixed(1),s.gameState];})()"
+ ],
+ [
+  "shot",
+  ".hl/playtest/kage3-zones/02-fumoto-bamboo.png"
+ ],
+ [
+  "eval",
+  "(function(){var t=_kage3Test;if(t.state().zone!==0)t.zone(0);t.warp(0,-17,0.3);t.aim(0,-0.12);_td.pump(160,function(){t.aim(0,-0.12);});var s=t.state();return [s.zone,s.x.toFixed(1),s.y.toFixed(1),s.z.toFixed(1),s.gameState];})()"
+ ],
+ [
+  "shot",
+  ".hl/playtest/kage3-zones/03-fumoto-town.png"
+ ],
+ [
+  "eval",
+  "(function(){var t=_kage3Test;if(t.state().zone!==0)t.zone(0);t.warp(-2,13,0.3);t.aim(0.1,-0.05);_td.pump(160,function(){t.aim(0.1,-0.05);});var s=t.state();return [s.zone,s.x.toFixed(1),s.y.toFixed(1),s.z.toFixed(1),s.gameState];})()"
+ ],
+ [
+  "shot",
+  ".hl/playtest/kage3-zones/04-fumoto-gate.png"
+ ],
+ [
+  "eval",
+  "(function(){var t=_kage3Test;if(t.state().zone!==1)t.zone(1);t.warp(10,-24,0.3);t.aim(-0.15,0.12);_td.pump(160,function(){t.aim(-0.15,0.12);});var s=t.state();return [s.zone,s.x.toFixed(1),s.y.toFixed(1),s.z.toFixed(1),s.gameState];})()"
+ ],
+ [
+  "shot",
+  ".hl/playtest/kage3-zones/05-keikoku-low.png"
+ ],
+ [
+  "eval",
+  "(function(){var t=_kage3Test;if(t.state().zone!==1)t.zone(1);t.warp(9,10,4.3);t.aim(-1.5708,-0.22);_td.pump(160,function(){t.aim(-1.5708,-0.22);});var s=t.state();return [s.zone,s.x.toFixed(1),s.y.toFixed(1),s.z.toFixed(1),s.gameState];})()"
+ ],
+ [
+  "shot",
+  ".hl/playtest/kage3-zones/06-keikoku-bridge.png"
+ ],
+ [
+  "eval",
+  "(function(){var t=_kage3Test;if(t.state().zone!==1)t.zone(1);t.warp(-9,42,4.3);t.aim(0.75,0.05);_td.pump(160,function(){t.aim(0.75,0.05);});var s=t.state();return [s.zone,s.x.toFixed(1),s.y.toFixed(1),s.z.toFixed(1),s.gameState];})()"
+ ],
+ [
+  "shot",
+  ".hl/playtest/kage3-zones/07-keikoku-falls.png"
+ ],
+ [
+  "eval",
+  "(function(){var t=_kage3Test;if(t.state().zone!==1)t.zone(1);t.warp(0,56,4.3);t.aim(3.1416,-0.05);_td.pump(160,function(){t.aim(3.1416,-0.05);});var s=t.state();return [s.zone,s.x.toFixed(1),s.y.toFixed(1),s.z.toFixed(1),s.gameState];})()"
+ ],
+ [
+  "shot",
+  ".hl/playtest/kage3-zones/08-keikoku-cave.png"
+ ],
+ [
+  "eval",
+  "(function(){var t=_kage3Test;if(t.state().zone!==2)t.zone(2);t.warp(0,-25,0.3);t.aim(0,-0.05);_td.pump(160,function(){t.aim(0,-0.05);});var s=t.state();return [s.zone,s.x.toFixed(1),s.y.toFixed(1),s.z.toFixed(1),s.gameState];})()"
+ ],
+ [
+  "shot",
+  ".hl/playtest/kage3-zones/09-yamadera-approach.png"
+ ],
+ [
+  "eval",
+  "(function(){var t=_kage3Test;if(t.state().zone!==2)t.zone(2);t.warp(22,8,4.3);t.aim(1.5708,-0.35);_td.pump(160,function(){t.aim(1.5708,-0.35);});var s=t.state();return [s.zone,s.x.toFixed(1),s.y.toFixed(1),s.z.toFixed(1),s.gameState];})()"
+ ],
+ [
+  "shot",
+  ".hl/playtest/kage3-zones/10-yamadera-stage.png"
+ ],
+ [
+  "eval",
+  "(function(){var t=_kage3Test;if(t.state().zone!==2)t.zone(2);t.warp(-18,6.7,10.5);t.aim(3.1416,0.0);_td.pump(160,function(){t.aim(3.1416,0.0);});var s=t.state();return [s.zone,s.x.toFixed(1),s.y.toFixed(1),s.z.toFixed(1),s.gameState];})()"
+ ],
+ [
+  "shot",
+  ".hl/playtest/kage3-zones/11-yamadera-pagoda-top.png"
+ ],
+ [
+  "eval",
+  "(function(){var t=_kage3Test;if(t.state().zone!==2)t.zone(2);t.warp(0,20,0.3);t.aim(0,0.05);_td.pump(160,function(){t.aim(0,0.05);});var s=t.state();return [s.zone,s.x.toFixed(1),s.y.toFixed(1),s.z.toFixed(1),s.gameState];})()"
+ ],
+ [
+  "shot",
+  ".hl/playtest/kage3-zones/12-yamadera-okunoin.png"
+ ]
+]
