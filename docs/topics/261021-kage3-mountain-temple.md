@@ -13,9 +13,24 @@ KAGE III は `proto/kage3` で遊べる形になり、ディレクターの試�
 - [ ] ディレクターが PC と実機で遊び、`/td-playtest` で感想と調整パネルの値を取り込む
 - [ ] 実機で見る: スティックの倒し幅、張り付きまでの秒数、回り込みの強さ、雨の重さ
 - [ ] 遊ばれていない殿様の処理（BOSS 節）を消すか決める
+- [ ] Pinball より後にマージするなら、main を取り込んで backlog.md・harness.js・run.py の衝突を両方残して解く
 
 ## 経緯
 ### 2026-10-22
+#### Pinball とのマージの段取りを決めた
+- Pinball を作り直しているセッションから相談が来た。
+    - proto/kage3 と proto/pinball はどちらも feat/game-team（82ec63e）から切っていて、両方とも試遊待ちにある
+- 重ねてぶつかるのは backlog.md の試遊待ち、harness.js の DEFS、run.py の `GAMES` の3か所だけ。
+    - README・index.html・css は自動で合わさる
+- 決めたこと
+    - マージの順番は決めない
+        - 先にマージした方はそのままにし、後に入る方が main を取り込んで衝突を解いてから渡す
+    - 解き方は両方を残す
+        - backlog.md と harness.js は KAGE III、Pinball の順に並べる
+        - run.py は `GAMES = ['skyholm', 'kage', 'kage2', 'kage3', 'pinball']` にし、`PERF_GAMES = ['kage2', 'kage3']` の行を残す
+- Pinball 側が2本を重ねた一時的な作業ツリーで run.py を全部回し、通った。
+    - boot・mobile・perf は PASS で、KAGE III の fullrun は種1〜3で105・108・101秒の win、死亡0（単独のときと同じ）
+
 #### 試遊の手順
 - PC: `index.html?dev` を開き、KAGE III を遊ぶ（右上に調整パネルが出る）
     - 麓の竹林で、雷鳴のあと右上に muffled が出ている間に走る
