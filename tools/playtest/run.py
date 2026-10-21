@@ -255,7 +255,7 @@ def write_html(out, stamp, results):
     if 'fullrun' in results:
         r = results['fullrun']
         p.append('<h2>通しプレイ <span class="%s">%s</span></h2>' % (r['status'], r['status']))
-        for run in r['runs']:
+        for run in r.get('runs', []):  # a run that threw has no 'runs'; the error is in report.json
             st = run['longestStall']
             p.append('<h3>%s seed %d <span class="%s">%s</span> %s %.0f秒 死亡%d 最長停止%.0f秒（zone %s, %s,%s）%s</h3><div class="g">' % (
                 run['game'], run['seed'], run['status'], run['status'], run['result'], run['seconds'], run['deaths'],
