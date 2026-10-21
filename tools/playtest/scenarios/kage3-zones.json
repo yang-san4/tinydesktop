@@ -82,7 +82,7 @@
  ],
  [
   "eval",
-  "(function(){var t=_kage3Test;if(t.state().zone!==2)t.zone(2);t.warp(22,8,4.3);t.aim(1.5708,-0.35);_td.pump(160,function(){t.aim(1.5708,-0.35);});var s=t.state();return [s.zone,s.x.toFixed(1),s.y.toFixed(1),s.z.toFixed(1),s.gameState];})()"
+  "(function(){var t=_kage3Test;if(t.state().zone!==2)t.zone(2);t.warp(3,-9,0.3);t.aim(0.75,0.18);_td.pump(160,function(){t.aim(0.75,0.18);});var s=t.state();return [s.zone,s.x.toFixed(1),s.y.toFixed(1),s.z.toFixed(1),s.gameState];})()"
  ],
  [
   "shot",
