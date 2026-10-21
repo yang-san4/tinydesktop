@@ -2657,6 +2657,9 @@
       }
     }
   }
+  function stoneStairsFull(x,y0,z0,n,dirY,wid){ // stone stairs filled down to z0: nothing to walk under
+    for(var i=0;i<n;i++)S(x,y0+dirY*i*0.75,z0,wid||1.6,1.0,(i+1)*0.5,C_ROCK,C_STONE);
+  }
   function cliff(cx,cy,z0,w,d,h){ // rock face with a mossy cap — the mountain's walls and terraces
     S(cx,cy,z0,w,d,h,C_ROCK,C_MOSS);
   }
@@ -2865,7 +2868,7 @@
     spawnEnemy(K('chochin'),4,-31,0,{patrol:[[4,-31],[4,-25],[1,-21]],lantern:true});
     spawnEnemy(K('sohei'),16,-47.5,0,{facing:0});
     spawnEnemy(K('sohei'),0,-12,0,{patrol:[[0,-14],[0,6]]});
-    spawnEnemy(K('chochin'),-15,-12,0,{patrol:[[-15,-14],[-15,10]],lantern:true});
+    spawnEnemy(K('chochin'),-4,-10,0,{patrol:[[-4,-15],[-4,13]],lantern:true}); // walks the lit street: relights its lanterns
     spawnEnemy(K('sohei'),15,-10,0,{patrol:[[15,-12],[15,10]]});
     spawnEnemy(K('archer'),9,1,2.9,{facing:-PI/2});
     spawnEnemy(K('sohei'),-10,17,0,{patrol:[[-11,17],[-3,17]]});
@@ -2884,16 +2887,16 @@
     clearZone();
     // east bank (low ground) where the climb begins
     S(10.75,-12,-1,14.5,36,1,C_DIRT,C_DIRT);             // x[3.5,18] y[-30,6] top 0
-    stoneStairsY(12,0.25,0,8,1,2.4);                      // up to the bridgehead
+    stoneStairsFull(12,0.25,0,8,1,2.4);                      // up to the bridgehead
     cliff(10.75,10,0,14.5,8,4);                           // bridgehead x[3.5,18] y[6,14] top 4
     cliff(10.75,31,0,14.5,34,8);                          // east cliff y[14,48] top 8 (archer's perch)
     // west bank: one long terrace at z4 up to the falls
     cliff(-10.75,9,0,14.5,78,4);                          // x[-18,-3.5] y[-30,48] top 4
     tsuribashi(3.5,-3.5,10,4,1.5);
     // up to the upper ledge (z8) and on to the temple plateau (z12)
-    stoneStairsY(-15,36.25,4,8,1,2.2);
+    stoneStairsFull(-15,36.25,4,8,1,2.2);
     cliff(-15,49,4,6,14,4);                               // x[-18,-12] y[42,56] top 8
-    stoneStairsY(-15,47.5,8,8,1,2.2);
+    stoneStairsFull(-15,47.5,8,8,1,2.2);
     // the plateau, split around the hidden cave behind the falls
     cliff(-10.25,62.1,0,15.5,17.7,12);                    // x[-18,-2.5] y[53.25,70.95]
     cliff(10.25,62.1,0,15.5,17.7,12);                     // x[2.5,18]
@@ -2974,12 +2977,12 @@
     S(15,9,7.4,15.6,11.4,0.3,C_KAWARA,C_KAWARA);
     gableRoof(15,9,7.68,16,11.8,2.0,C_KAWARA,0);
     SCOL(15,9,7.7,15.2,5.9,0.4);
-    stoneStairsY(9,-4.75,0,8,1,3);                        // front stairs from the path
+    stoneStairsFull(9,-4.75,0,8,1,3);                        // front stairs from the path
     anchor(23,2,4.5);anchor(8,14.4,7.9);
   }
   function okunoin(){ // inner sanctuary on its terrace: the scroll rests on the altar
     S(0,33,0,16,10,3,C_ROCK,C_STONE);                     // terrace x[-8,8] y[28,38] top 3
-    stoneStairsY(0,23.75,0,6,1,3);
+    stoneStairsFull(0,23.75,0,6,1,3);
     S(0,37.6,3,8.4,0.4,2.6,C_WALL,C_WOOD);
     S(-4,34.3,3,0.4,6.6,2.6,C_WALL,C_WOOD);
     S(4,34.3,3,0.4,6.6,2.6,C_WALL,C_WOOD);
@@ -5257,11 +5260,11 @@
   // ===== AI TEST (plays the route through all three zones) =====
   var AI_ROUTES=[
     // Zone 1 (FUMOTO): the bamboo path, the town street, the booth lever, the gate
-    [{x:0,y:-55},{x:0,y:-53},{x:-6,y:-45},{x:-6,y:-38},{x:4,y:-31},{x:4,y:-25},{x:0,y:-19},
+    [{x:0,y:-55},{x:0,y:-53},{x:-6,y:-45},{x:-6,y:-38},{x:4,y:-31},{x:4,y:-25},{x:0,y:-19,snuff:true,tx:-4.6,ty:-17},
      {x:0,y:-12},{x:0,y:0},{x:0,y:10},{x:-4,y:15.5},{x:-7,y:17.6},{x:-7,y:19.3,lever:true},
      {x:-7,y:17.4},{x:0,y:19},{x:0,y:23.5},{x:0,y:27.5}],
     // Zone 2 (KEIKOKU): east bank, stairs, rope bridge, west terrace, two stairs, the sanmon
-    [{x:10,y:-24},{x:10,y:-12},{x:12,y:-3},{x:12,y:-0.6},{x:12,y:3,z:2},{x:12,y:7.5,z:4},
+    [{x:10,y:-24},{x:10,y:-12},{x:12,y:-3},{x:12,y:-0.6},{x:12,y:3,z:2},{x:12,y:7.5,z:4,pull:true},
      {x:6,y:10,z:4},{x:2,y:10,z:4},{x:-2,y:10,z:4},{x:-6,y:11,z:4},{x:-8,y:15,z:4},
      {x:-8.6,y:26,z:4},{x:-13,y:34,z:4},{x:-15,y:35.4,z:4},{x:-15,y:39,z:6},{x:-15,y:43.5,z:8},
      {x:-15,y:46.6,z:8},{x:-15,y:50,z:10},{x:-15,y:54.6,z:12},{x:-10,y:58,z:12},{x:0,y:61,z:12},{x:0,y:68,z:12}],
