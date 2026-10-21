@@ -33,7 +33,7 @@ python3 tools/playtest/run.py feel --update-baseline   # 今の値を基準値�
     - 歩く速さ、ジャンプの高さと滞空時間、二段ジャンプ、ダッシュを測る
     - 基準値から1%以上ずれたら CHANGED にする
 - perf
-    - 着席した部屋と、KAGE II を自動プレイさせた状態で、フレーム時間を測る
+    - 着席した部屋と、KAGE II・KAGE III を自動プレイさせた状態で、フレーム時間を測る
     - p95 が20ms 以下、20ms 超のフレームが5%以下なら通す
 
 ## 基準値 `baseline.json`
