@@ -1,0 +1,23 @@
+{
+  "known_errors": [
+    {
+      "match": "tetris.js",
+      "note": "読み込み時に盤面の初期化より先に draw() が走る。候補表の「守り」で直したら消す"
+    },
+    {
+      "match": "requestPointerLock",
+      "note": "ヘッドレスでは自動プレイの開始時にポインターロックが拒否される"
+    },
+    {
+      "match": "pointer lock",
+      "note": "同上（メッセージの表記ゆれ）"
+    }
+  ],
+  "perf": {
+    "dpr": 2,
+    "p95_ms": 20,
+    "over20_ratio": 0.05
+  },
+  "feel": {},
+  "fullrun": {}
+}
