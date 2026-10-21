@@ -3787,7 +3787,7 @@
     zoneFade=0;zoneFadeDir=0;
     buildZone(0);
     gameState='playing';
-    showHint('SHIFT: SNEAK (CLING NEAR A WALL) - DOUBLE-TAP A DIRECTION TO DODGE');
+    showHint(ctlText('SHIFT: SNEAK (CLING NEAR A WALL) - DOUBLE-TAP A DIRECTION TO DODGE','TILT THE STICK A LITTLE TO SNEAK - HOLD IT GENTLY INTO A WALL TO CLING'));
     startMusic();
     if(!isMobileKg)canvas.requestPointerLock();else touchStarted();
     updateOverlay();
