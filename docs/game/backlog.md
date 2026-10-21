@@ -13,6 +13,7 @@
 - 守り: ピンボールの音が鳴らない
     - なぜ: `getAudioCtx()` が `window._tinyDesktopAudioCtx` を返すが、誰も設定していない
     - 確かめ方: 実機で鳴るか、自動では AudioContext が作られたかを見る
+    - 「試作: Pinball を作り直す」で、最初の入力で自前の AudioContext を作る形に変えた（`proto/pinball`）
 - 守り: 3D Maze と GEKKO Prototype が、窓を閉じても描画し続ける
     - なぜ: ループに窓が開いているかの判定がない（`js/maze.js:517`、`js/fps-classic.js:2300`）
     - 確かめ方: `run.py perf` の着席時のフレーム時間
@@ -51,6 +52,15 @@
 ## 試作中
 
 ## 試遊待ち
+
+- 試作: Pinball を作り直す（TinyWeb の台）
+    - なぜ: ディレクターが Pinball の作り直しを直接頼んだ（2026年10月21日）
+    - 仮説: 光っている1か所を狙うたびに Webring のサイトを1つ訪ね、6つ目の先に「1,000,000th VISITOR」があるので、もう1球粘りたくなるはず
+        - フリッパーで球を止めてから打てるので、狙う先を選ぶ遊びが生まれるはず
+    - 範囲: `js/pinball.js` を全面に書き直し、お化け屋敷をやめて TinyWeb の台にする
+        - スマホは台の左右半分のタッチで遊ぶ
+    - 確かめ方: `run.py fullrun --games pinball` が3つの種で win、`run.py mobile`、ディレクターが PC と実機で1ゲーム遊ぶ
+    - ブランチ: proto/pinball
 
 ## 仕上げ
 
