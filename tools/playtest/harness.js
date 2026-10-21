@@ -43,7 +43,9 @@
     kage:    { title: 'KAGE', win: 'window-kage', body: 'kage-body', canvas: 'kage-canvas', script: 'js/kage.js',
                hook: '_kageTest', dead: 'dead', revives: false, dash: 'KeyQ' },
     kage2:   { title: 'KAGE II', win: 'window-kage2', body: 'kage2-body', canvas: 'kage2-canvas', script: 'js/kage2.js',
-               hook: '_kage2Test', dead: 'dead', revives: true, dash: 'doubletap' }
+               hook: '_kage2Test', dead: 'dead', revives: true, dash: 'doubletap' },
+    kage3:   { title: 'KAGE III', win: 'window-kage3', body: 'kage3-body', canvas: 'kage3-canvas', script: 'js/kage3.js',
+               hook: '_kage3Test', dead: 'dead', revives: true, dash: 'doubletap' }
   };
   td.defs = DEFS;
   Object.keys(DEFS).forEach(function (id) {

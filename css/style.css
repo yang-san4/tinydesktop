@@ -1957,6 +1957,29 @@ body {
   border-color: var(--accent2);
 }
 
+/* ===== KAGE III Icon ===== */
+.di-kage3 {
+  background: var(--surface2);
+  border-color: var(--accent3);
+}
+
+.di-kage3::after {
+  content: '\2726\2726\2726';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 6px;
+  letter-spacing: 0;
+  color: var(--accent3);
+  line-height: 1;
+}
+
+.tb-kage3 {
+  background: var(--surface2);
+  border-color: var(--accent3);
+}
+
 /* ===== GEKKO Classic Icon ===== */
 .di-fpsc {
   background: var(--body-deep);
@@ -2023,6 +2046,20 @@ body {
 }
 
 #kage2-canvas {
+  display: block;
+  width: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* ===== KAGE III Window ===== */
+#kage3-body {
+  padding: 0;
+  background: #000;
+  line-height: 0;
+}
+
+#kage3-canvas {
   display: block;
   width: 100%;
   image-rendering: pixelated;
