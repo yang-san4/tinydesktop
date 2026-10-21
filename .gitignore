@@ -9,7 +9,11 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Claude Code
-.claude/
+# Claude Code: the team definitions are tracked, local settings are not
+.claude/*
+!.claude/agents/
+!.claude/skills/
+!.claude/workflows/
 
 .hl/
+__pycache__/
