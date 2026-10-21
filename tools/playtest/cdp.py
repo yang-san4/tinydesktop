@@ -3,8 +3,13 @@
 # As a library:  b = Browser(); b.open(url); b.eval('1+1'); b.shot('a.png'); b.close()
 # As a command:  python3 tools/playtest/cdp.py <url> <steps.json>
 #   steps: [["wait", ms], ["waitfor", "js expr", timeout_ms], ["eval", "js expr"],
-#           ["shot", "out.png"], ["key", "Tab", modifiers], ["trace", "js", ms, "categories", "out.json"]]
-# Env: CDP_SIZE=1440,900  CDP_DPR=1  CDP_ARGS="--flag|--flag2"
+#           ["shot", "out.png"], ["key", "Tab", modifiers], ["trace", "js", ms, "categories", "out.json"],
+#           ["viewport", w, h], ["touch", "start"|"move"|"end", [[x, y], ...]], ["tap", x, y],
+#           ["touchjs", "start"|"move", "js expr giving [[x, y], ...] in clientX/Y px"]]
+#   touch points are CSS px of the visual viewport (what clientX/Y report), not screen px:
+#   with index.html's width=1024 viewport a 390 px phone is 1024 px wide here.
+#   "end" lifts every finger; "move" with fewer points lifts the missing ones.
+# Env: CDP_SIZE=1440,900  CDP_DPR=1  CDP_ARGS="--flag|--flag2"  CDP_MOBILE=1 (touch + phone UA)
 import base64, json, os, shutil, socket, struct, subprocess, sys, tempfile, time, urllib.request
 
 MOBILE_UA = ('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 '
@@ -93,11 +98,16 @@ class Browser:
         self.ws = WS(page['webSocketDebuggerUrl'])
         for m in ('Runtime.enable', 'Page.enable', 'Log.enable'):
             self.call(m)
-        self.call('Emulation.setDeviceMetricsOverride',
-                  {'width': size[0], 'height': size[1], 'deviceScaleFactor': float(dpr), 'mobile': mobile})
+        self.mobile = mobile
+        self.viewport(size[0], size[1])
         if mobile:
             self.call('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5})
             self.call('Emulation.setUserAgentOverride', {'userAgent': MOBILE_UA})
+
+    def viewport(self, w, h):
+        """Resize the emulated screen (e.g. turn a phone sideways)."""
+        self.call('Emulation.setDeviceMetricsOverride',
+                  {'width': int(w), 'height': int(h), 'deviceScaleFactor': float(self.dpr), 'mobile': self.mobile})
 
     def _port(self):
         f = os.path.join(self.prof, 'DevToolsActivePort')
@@ -179,6 +189,8 @@ class Browser:
         if clip:
             params['clip'] = dict(clip, scale=clip.get('scale', 1))
         r = self.call('Page.captureScreenshot', params)
+        if os.path.dirname(path):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, 'wb') as f:
             f.write(base64.b64decode(r['data']))
         return path
@@ -188,6 +200,16 @@ class Browser:
         for t in ('rawKeyDown', 'keyUp'):
             self.call('Input.dispatchKeyEvent',
                       {'type': t, 'key': k, 'code': k, 'windowsVirtualKeyCode': code, 'modifiers': mods})
+
+    def touch(self, kind, points):
+        """kind: start / move / end. points: [[x, y], ...] in clientX/Y px; the list index is the finger id."""
+        tp = [{'x': float(p[0]), 'y': float(p[1]), 'id': i} for i, p in enumerate(points)]
+        t = {'start': 'touchStart', 'move': 'touchMove', 'end': 'touchEnd'}[kind]
+        self.call('Input.dispatchTouchEvent', {'type': t, 'touchPoints': [] if kind == 'end' else tp})
+
+    def page_points(self, expr):
+        """Evaluate expr: [[x, y], ...] in clientX/Y px (getBoundingClientRect works)."""
+        return self.eval('(%s)' % expr)
 
     def trace(self, start_js, ms, categories, out):
         self.call('Tracing.start', {'categories': categories, 'transferMode': 'ReturnAsStream'})
@@ -226,7 +248,8 @@ def main():
     url, steps = sys.argv[1], json.load(open(sys.argv[2]))
     w, h = os.environ.get('CDP_SIZE', '1440,900').split(',')
     args = [x for x in os.environ.get('CDP_ARGS', '').split('|') if x]
-    b = Browser(size=(int(w), int(h)), dpr=float(os.environ.get('CDP_DPR', '1')), args=args, verbose=True)
+    b = Browser(size=(int(w), int(h)), dpr=float(os.environ.get('CDP_DPR', '1')), args=args, verbose=True,
+                mobile=os.environ.get('CDP_MOBILE') == '1')
     try:
         b.open(url)
         for step in steps:
@@ -247,6 +270,18 @@ def main():
                 b.key(step[1], step[2] if len(step) > 2 else 0)
             elif op == 'trace':
                 print('trace:', b.trace(step[1], step[2], step[3], step[4]))
+            elif op == 'viewport':
+                b.viewport(step[1], step[2])
+            elif op == 'touch':
+                b.touch(step[1], step[2] if len(step) > 2 else [])
+            elif op == 'tap':
+                b.touch('start', [[step[1], step[2]]])
+                b.touch('end', [])
+            elif op == 'touchjs':
+                try:
+                    b.touch(step[1], b.page_points(step[2]))
+                except RuntimeError as e:
+                    print(str(e)[:600])
         for e in b.errors:
             print('error:', e['kind'], e['text'][:300], e['url'], e['line'])
     finally:
