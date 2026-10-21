@@ -72,7 +72,10 @@ def boot_and_open(base, out, prefix, b):
             opened = b.eval('_td.openApp(%s)' % json.dumps(app['id']))
             b.wait(900)
             shot = '%s-%s.png' % (prefix, app['id'])
-            b.shot(os.path.join(out, shot), clip)
+            # an app that lifts itself over the desktop (KAGE III's phone layer) is shot full-screen
+            covered = b.eval("(function(r){var e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);"
+                             "return !!e&&!document.getElementById('screen').contains(e);})(_td.screenRect())")
+            b.shot(os.path.join(out, shot), None if covered else clip)
             b.eval('_td.closeApp(%s)' % json.dumps(app['id']))
             b.wait(150)
             errs = b.errors[n0:]

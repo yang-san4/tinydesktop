@@ -68,11 +68,19 @@
     '.kg3-hud-hint{position:absolute;bottom:3px;right:4px;display:none;align-items:center;gap:3px;font-family:"Press Start 2P",monospace;font-size:4px;text-shadow:0 0 4px rgba(0,0,0,0.9)}.kg3-hud-hint.on{display:flex}' +
     '.kg3-zone-title{font-size:13px;color:#e8e4f0;text-shadow:0 0 10px #d04050;animation:kg3SlideIn 0.5s ease-out}' +
     '.kg3-zone-sub{font-size:6px;color:#e8d2a0;margin-top:6px;animation:kg3SlideIn 0.5s ease-out 0.2s both}' +
-    '.kg3-stats{font-size:5px;color:#c8c0d8;margin-top:10px;line-height:2}.kg3-stats b{color:#e8d2a0}';
+    '.kg3-stats{font-size:5px;color:#c8c0d8;margin-top:10px;line-height:2}.kg3-stats b{color:#e8d2a0}' +
+    '.kg3-tc .kg3-cr{margin:4px 0}.kg3-tc .kg3-ci{font-size:7px}.kg3-tc .kg3-key{font-size:6px;padding:2px 3px}';
   document.head.appendChild(_ovCss);
   function _mkScr(){var d=document.createElement('div');d.className='kg3-scr';_ov.appendChild(d);return d;}
   function _pcControls(){return '<div class="kg3-cr"><div class="kg3-ci"><span class="kg3-key">W</span><span class="kg3-key">A</span><span class="kg3-key">S</span><span class="kg3-key">D</span> MOVE</div><div class="kg3-ci"><span class="kg3-key" style="font-size:4px">MOUSE</span> CAMERA</div></div><div class="kg3-cr"><div class="kg3-ci"><span class="kg3-key" style="font-size:4px">CLICK</span> SLASH</div><div class="kg3-ci"><span class="kg3-key" style="font-size:4px">RCLICK/F</span> SHURIKEN</div><div class="kg3-ci"><span class="kg3-key" style="font-size:4px">SPACE</span> JUMP</div></div><div class="kg3-cr"><div class="kg3-ci"><span class="kg3-key" style="font-size:4px">SHIFT</span> SNEAK/CLING</div><div class="kg3-ci"><span class="kg3-key" style="font-size:4px">2x DIR</span> DODGE</div><div class="kg3-ci"><span class="kg3-key">E</span> AIM HOOK</div><div class="kg3-ci"><span class="kg3-key" style="font-size:4px">ESC</span> PAUSE</div></div>';}
-  function _mobControls(){return '<div class="kg3-cr"><div class="kg3-ci">KAGE needs a keyboard and mouse.</div></div><div class="kg3-cr"><div class="kg3-ci">Visit again from a desktop, ninja.</div></div>';}
+  function _mobControls(){
+    function k(t){return '<span class="kg3-key">'+t+'</span>';}
+    function i(a,b){return '<div class="kg3-ci">'+a+' '+b+'</div>';}
+    return '<div class="kg3-tc"><div class="kg3-cr">'+i(k('LEFT THUMB'),'MOVE')+i(k('RIGHT DRAG'),'LOOK')+'</div>'+
+      '<div class="kg3-cr">'+i(k('TILT A LITTLE'),'SNEAK')+i(k('HOLD INTO WALL'),'CLING')+'</div>'+
+      '<div class="kg3-cr">'+i(k('HOLD HOOK'),'AIM')+i(k('LET GO'),'THROW')+'</div>'+
+      '<div class="kg3-cr">'+(DODGE_MODE==='a'?i(k('FLICK STICK'),'DODGE'):i(k('DODGE'),'DASH, ROLL WHEN SNEAKING'))+'</div></div>';
+  }
   var _scrTitle=_mkScr();
   _scrTitle.innerHTML='<div class="kg3-logo"><div class="kg3-logo-t">KAGE <span style="color:#d04050">III</span></div><div class="kg3-logo-sep"></div><div class="kg3-logo-sub">THE MOUNTAIN TEMPLE &mdash; LEAVE NO ECHO</div></div><div style="flex:1 0 14px;max-height:28px"></div><div class="kg3-blink" style="font-size:8px;color:#fff"></div><div style="flex:1 0 10px;max-height:20px"></div><div style="opacity:.6"></div>';
   var _titlePrompt=_scrTitle.children[2],_titleCtrls=_scrTitle.children[4];
@@ -117,7 +125,7 @@
   _ov.appendChild(_hudHint);
   var _ovActive='';
   function updateOverlay(){
-    var isPaused=gameState==='playing'&&!isMobileKg&&(manualPause||(!pointerLocked&&!aiMode));
+    var isPaused=gameState==='playing'&&(manualPause||(!isMobileKg&&!pointerLocked&&!aiMode));
     var scr='none';
     if(gameState==='title')scr='title';
     else if(gameState==='playing'&&zoneAnnounceT>0)scr='zone';
@@ -126,14 +134,15 @@
     else if(gameState==='dead')scr='dead';
     _hudHint.className='kg3-hud-hint'+((gameState==='playing'&&(pointerLocked||aiMode)&&!isMobileKg&&!manualPause)?' on':'');
     if(scr===_ovActive)return;_ovActive=scr;
+    if(tc&&tc.layer)tcScreen(scr);
     _ov.style.pointerEvents=scr==='pause'?'auto':'none';
     _scrTitle.className='kg3-scr'+(scr==='title'?' on':'');
     _scrZone.className='kg3-scr'+(scr==='zone'?' on':'');
     _scrPause.className='kg3-scr'+(scr==='pause'?' on':'');
     _scrWin.className='kg3-scr'+(scr==='win'?' on':'');
     _scrDead.className='kg3-scr'+(scr==='dead'?' on':'');
-    if(scr==='title'){_titlePrompt.textContent=isMobileKg?'PLAY ON DESKTOP — PC ONLY':'CLICK TO BEGIN';_titleCtrls.innerHTML=isMobileKg?_mobControls():_pcControls();}
-    if(scr==='pause'){_pausePrompt.textContent='CLICK TO RESUME';_pauseCtrls.innerHTML=_pcControls();_btnDebug.style.background=debugMode?'rgba(0,170,238,0.3)':'';_btnAI.style.background=aiMode?'rgba(0,255,136,0.3)':'';}
+    if(scr==='title'){_titlePrompt.textContent=isMobileKg?'TAP TO START':'CLICK TO BEGIN';_titleCtrls.innerHTML=isMobileKg?_mobControls():_pcControls();}
+    if(scr==='pause'){_pausePrompt.textContent=isMobileKg?'TAP TO RESUME':'CLICK TO RESUME';_pauseCtrls.innerHTML=isMobileKg?_mobControls():_pcControls();_btnDebug.style.background=debugMode?'rgba(0,170,238,0.3)':'';_btnAI.style.background=aiMode?'rgba(0,255,136,0.3)':'';}
     if(scr==='win'){_winPrompt.textContent='';_winPrompt.style.display='none';}
     if(scr==='dead'){_deadPrompt.textContent='';_deadPrompt.style.display='none';}
   }
@@ -778,7 +787,9 @@
   }
   // ===== GAME STATE =====
   var gameState='title',stateTimer=0,pointerLocked=false;
-  var isMobileKg=(('ontouchstart' in window)||navigator.maxTouchPoints>0)&&window.innerWidth<600;
+  // touch phones and tablets: index.html's viewport is 1024 wide, so innerWidth alone cannot tell
+  var isMobileKg=(('ontouchstart' in window)||navigator.maxTouchPoints>0)&&
+    (window.innerWidth<600||!!(window.matchMedia&&matchMedia('(hover: none) and (pointer: coarse)').matches));
   var zoneAnnounceT=0;
   var manualPause=false;
   var debugMode=false,debugFps=0,debugFrames=0,debugFpsTimer=0;
@@ -932,6 +943,7 @@
 
   // ===== PLAYER PHYSICS (GEKKO v2 lessons baked in) =====
   function resolvePhysics(dt){
+    if(isMobileKg)touchFrame(dt);
     if(player.cling){
       updateCling(dt);
       if(player.cling){
@@ -950,6 +962,7 @@
     if(keys.s){mx-=Math.sin(ca);my-=Math.cos(ca);}
     if(keys.a){mx-=Math.cos(ca);my+=Math.sin(ca);}
     if(keys.d){mx+=Math.cos(ca);my-=Math.sin(ca);}
+    var _tv=isMobileKg?touchMoveVec():null;if(_tv){mx=_tv[0];my=_tv[1];}
     var ml=Math.sqrt(mx*mx+my*my);
     if(ml>0.01){mx/=ml;my/=ml;}
     var attacking=player.atkPhase>0;
@@ -1229,6 +1242,7 @@
     if(keys.s){mx-=Math.sin(ca);my-=Math.cos(ca);}
     if(keys.a){mx-=Math.cos(ca);my+=Math.sin(ca);}
     if(keys.d){mx+=Math.cos(ca);my-=Math.sin(ca);}
+    var _tv=isMobileKg?touchMoveVec():null;if(_tv){mx=_tv[0];my=_tv[1];}
     var tx=-player.clingNy,ty=player.clingNx;
     var lat=mx*tx+my*ty;
     var away=mx*player.clingNx+my*player.clingNy;
@@ -3570,7 +3584,7 @@
       }
       hud.font='6px monospace';hud.textAlign='center';
       hud.fillStyle='rgba(232,210,160,0.6)';
-      hud.fillText('CLICK: THROW   E: LOWER',W/2,H-14);
+      hud.fillText(ctlText('CLICK: THROW   E: LOWER','SLIDE TO AIM - LET GO TO THROW'),W/2,H-14);
     }
     // gold markers: suggested hook routes
     if(!aimMode){
@@ -3595,8 +3609,9 @@
     }else if(player.grounded&&!aimMode&&player.atkPhase===0&&!player.grappling&&findClingWall()){
       hud.font='5px monospace';hud.textAlign='center';
       hud.fillStyle='rgba(200,200,220,0.45)';
-      hud.fillText('SHIFT: WALL CLING',W/2,H-24);
+      hud.fillText(ctlText('SHIFT: WALL CLING','HOLD THE STICK GENTLY INTO THE WALL: CLING'),W/2,H-24);
     }
+    if(isMobileKg)renderTouchHUD();
     // hint
     if(hintT>0){
       hud.font='8px monospace';hud.textAlign='center';
@@ -3875,7 +3890,7 @@
     gameState='playing';
     showHint('SHIFT: SNEAK (CLING NEAR A WALL) - DOUBLE-TAP A DIRECTION TO DODGE');
     startMusic();
-    if(!isMobileKg)canvas.requestPointerLock();
+    if(!isMobileKg)canvas.requestPointerLock();else touchStarted();
     updateOverlay();
   }
   function reviveAtCheckpoint(){
@@ -3951,6 +3966,367 @@
     pointerLocked=document.pointerLockElement===canvas;
     if(!pointerLocked){keys.w=keys.a=keys.s=keys.d=keys.sp=keys.sneak=keys.shift=false;tapTimes.w=tapTimes.a=tapTimes.s=tapTimes.d=-1;mouseDown=false;}
   });
+
+  // ===== TOUCH (phones: full-screen layer, stick, look drag, buttons) =====
+  // The desktop window sits under the 3D room's CSS homography, where
+  // position:fixed does not hold. On a touch device the 4:3 screen (_cw)
+  // moves into a full-screen layer on <body> while the window is open, and
+  // goes back when the window is closed or minimized.
+  // Left thumb: a stick that appears where it lands (shallow = sneak, deep =
+  // walk, held gently into a wall = cling). Right thumb: drag to look, and
+  // SLASH / JUMP / HOOK (hold to aim, slide, let go to throw) / STAR.
+  var TILT_SNEAK=0.2,TILT_WALK=0.7,LOOK_SENS=0.02,CAM_FOLLOW=0.4,FLICK_T=0.22,CLING_HOLD=0.4,DODGE_MODE='b',BTN_SIZE=17;
+  var tc={on:false,layer:null,ui:null,base:null,knob:null,ghost:null,btns:{},press:{},scr:'title',
+    u:4,R:50,lw:0,lh:0,gx:0,gy:0,
+    stick:null,look:null,hook:null,  // fingers: {id, x, y, ...} in layer px
+    vx:0,vy:0,mag:0,                 // stick, screen space (x right, y down), mag 0..1
+    lookIdle:9,clingT:0,sneakEndT:-9};
+  var _cwCss=_cw.style.cssText;
+  if(window._td&&window._td.tune)window._td.tune('kage3-touch',{
+    TILT_SNEAK:[TILT_SNEAK,0.05,0.6],TILT_WALK:[TILT_WALK,0.3,1],
+    LOOK_SENS:[LOOK_SENS,0.005,0.08,0.001],CAM_FOLLOW:[CAM_FOLLOW,0,3],
+    FLICK_T:[FLICK_T,0.08,0.5],CLING_HOLD:[CLING_HOLD,0.05,1.5],
+    DODGE_MODE:[DODGE_MODE,['a','b']],BTN_SIZE:[BTN_SIZE,10,28,1]
+  },function(t){
+    TILT_SNEAK=t.TILT_SNEAK;TILT_WALK=t.TILT_WALK;LOOK_SENS=t.LOOK_SENS;CAM_FOLLOW=t.CAM_FOLLOW;
+    FLICK_T=t.FLICK_T;CLING_HOLD=t.CLING_HOLD;DODGE_MODE=t.DODGE_MODE;BTN_SIZE=t.BTN_SIZE;
+    _ovActive=''; // redraw the controls text (dodge scheme)
+    if(tc.on)tcLayout();
+  });
+  // pick the text for the current controls (zone hints can use it too)
+  function ctlText(pc,touch){return isMobileKg?touch:pc;}
+
+  function tcBuild(){
+    var css=document.createElement('style');
+    css.textContent=
+      '.kg3-tl{position:fixed;left:0;top:0;width:100%;height:100%;z-index:2147482000;background:#000;display:none;overflow:hidden;' +
+      'touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}' +
+      '.kg3-tui{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:20}' +
+      '.kg3-tb{position:absolute;display:flex;align-items:center;justify-content:center;box-sizing:border-box;border-radius:50%;' +
+      'border:2px solid rgba(232,210,160,0.55);background:rgba(10,8,22,0.5);color:#e8d2a0;font-family:"Press Start 2P",monospace;' +
+      'line-height:1;text-align:center;pointer-events:auto;text-shadow:0 0 4px #000}' +
+      '.kg3-tb.dn{background:rgba(232,210,160,0.4);color:#fff;border-color:#fff}' +
+      '.kg3-tb.sq{border-radius:20%;border-color:rgba(200,192,216,0.4);color:#c8c0d8}' +
+      '.kg3-ts{position:absolute;left:0;top:0;border-radius:50%;box-sizing:border-box;pointer-events:none;display:none}';
+    document.head.appendChild(css);
+    var L=document.createElement('div');L.className='kg3-tl';
+    var ui=document.createElement('div');ui.className='kg3-tui';L.appendChild(ui);
+    function mk(cls){var d=document.createElement('div');d.className=cls;ui.appendChild(d);return d;}
+    tc.ghost=mk('kg3-ts');tc.base=mk('kg3-ts');tc.knob=mk('kg3-ts');
+    var defs=[['slash','SLASH'],['jump','JUMP'],['hook','HOOK'],['star','STAR'],['dodge','DODGE'],['pause','II'],['close','×']];
+    for(var i=0;i<defs.length;i++){
+      var b=mk('kg3-tb');b.setAttribute('data-kg3t',defs[i][0]);b.textContent=defs[i][1];tc.btns[defs[i][0]]=b;
+    }
+    tc.btns.pause.className+=' sq';tc.btns.close.className+=' sq';
+    tc.btns.close.style.fontFamily='sans-serif';
+    // the pause menu (DEBUG / AI TEST / RESET) gets thumb-sized
+    var pm=[_btnDebug,_btnAI,_btnReset];
+    for(var j=0;j<pm.length;j++){pm[j].style.fontSize='9px';pm[j].style.padding='7px 10px';}
+    L.addEventListener('touchstart',tcStart,{passive:false});
+    L.addEventListener('touchmove',tcMove,{passive:false});
+    L.addEventListener('touchend',tcEnd,{passive:false});
+    L.addEventListener('touchcancel',tcEnd,{passive:false});
+    // keep the desktop (js/main.js) and the 3D room from seeing the layer's input
+    ['mousedown','mouseup','click','dblclick','wheel','pointerdown'].forEach(function(t){
+      L.addEventListener(t,function(e){e.stopPropagation();});
+    });
+    L.addEventListener('contextmenu',function(e){e.preventDefault();e.stopPropagation();});
+    document.body.appendChild(L);
+    tc.layer=L;tc.ui=ui;
+    window.addEventListener('resize',tcLayout);
+    if(window.visualViewport){visualViewport.addEventListener('resize',tcLayout);visualViewport.addEventListener('scroll',tcLayout);}
+  }
+  function tcPlace(n,x,y,sz,fs){
+    var s=tc.btns[n].style;
+    s.left=(x-sz/2)+'px';s.top=(y-sz/2)+'px';s.width=sz+'px';s.height=sz+'px';s.fontSize=(sz*fs)+'px';
+  }
+  // fit the 4:3 screen as large as the layer allows; controls overlay it
+  // (portrait: below the screen, landscape: to the left and right)
+  function tcLayout(){
+    if(!tc.on||!tc.layer)return;
+    var vv=window.visualViewport,lw=vv?vv.width:innerWidth,lh=vv?vv.height:innerHeight;
+    var S=tc.layer.style;
+    S.left=(vv?vv.offsetLeft:0)+'px';S.top=(vv?vv.offsetTop:0)+'px';S.width=lw+'px';S.height=lh+'px';
+    var u=Math.min(lw,lh)/100,port=lh>lw*1.15;
+    tc.u=u;tc.lw=lw;tc.lh=lh;
+    var bw,bh,bx,by;
+    if(port){bw=lw;bh=lw*0.75;bx=0;by=Math.max(0,Math.min(12*u,lh-bh));}
+    else{bh=lh;bw=lh*4/3;if(bw>lw){bw=lw;bh=lw*0.75;}bx=(lw-bw)/2;by=(lh-bh)/2;}
+    _cw.style.left=bx+'px';_cw.style.top=by+'px';_cw.style.transform='scale('+(bw/352)+')';
+    var B=BTN_SIZE*u,s=B*1.08;
+    tc.R=B*0.8;
+    if(port){
+      // a diamond under the screen: HOOK on top, SLASH right, JUMP below, STAR left
+      var cx=lw-B*1.95,cy=lh-B*2.2;
+      tcPlace('slash',cx+s,cy,B*1.2,0.15);
+      tcPlace('jump',cx,cy+s,B,0.15);
+      tcPlace('hook',cx,cy-s,B,0.15);
+      tcPlace('star',cx-s,cy,B,0.15);
+      tcPlace('dodge',cx-s*1.08,cy+s*1.08,B*0.8,0.15);
+      tc.gx=Math.max(tc.R*1.3,lw*0.24);tc.gy=cy;
+    }else{
+      // two columns in the right margin: HOOK / SLASH / JUMP and STAR / DODGE
+      var rx=lw-B*0.72,lx=rx-B*1.14,y3=lh-B*0.75,y2=y3-B*1.12;
+      tcPlace('slash',rx,y2,B*1.2,0.15);
+      tcPlace('jump',rx,y3,B,0.15);
+      tcPlace('hook',rx,y2-B*1.18,B,0.15);
+      tcPlace('star',lx,y2,B,0.15);
+      tcPlace('dodge',lx,y3,B*0.8,0.15);
+      tc.gx=Math.max(tc.R*1.3,bx*0.5);tc.gy=y2;
+    }
+    var sb=10*u;
+    tcPlace('close',sb*0.65,sb*0.65,sb,0.6);
+    tcPlace('pause',lw-sb*0.65,sb*0.65,sb,0.3);
+    tcScreen(tc.scr);
+  }
+  // which controls show on which overlay screen
+  function tcScreen(scr){
+    tc.scr=scr;
+    if(!tc.layer)return;
+    var play=scr==='none'||scr==='zone';
+    var names=['slash','jump','hook','star'];
+    for(var i=0;i<names.length;i++)tc.btns[names[i]].style.display=play?'flex':'none';
+    tc.btns.dodge.style.display=play&&DODGE_MODE==='b'?'flex':'none';
+    tc.btns.pause.style.display=gameState==='playing'?'flex':'none';
+    tc.btns.pause.textContent=scr==='pause'?'▶':'II';
+    tcDrawStick();
+  }
+  function tcCircle(el,x,y,d,css){
+    var s=el.style;
+    s.display='block';s.left=(x-d/2)+'px';s.top=(y-d/2)+'px';s.width=d+'px';s.height=d+'px';
+    s.cssText+=css;
+  }
+  function tcDrawStick(){
+    if(!tc.layer)return;
+    var s=tc.stick,R=tc.R,play=tc.scr==='none'||tc.scr==='zone';
+    var tw=(TILT_WALK*100).toFixed(0)+'%';
+    var ring='border:2px solid rgba(232,210,160,0.45);background:radial-gradient(circle closest-side,rgba(120,170,255,0.18) 0,rgba(120,170,255,0.18) '+tw+',rgba(10,8,22,0.35) '+tw+');';
+    if(s&&play){
+      tc.ghost.style.display='none';
+      tcCircle(tc.base,s.ox,s.oy,R*2,ring);
+      var col=tc.mag<TILT_SNEAK?'rgba(200,200,220,0.45)':(tc.mag<TILT_WALK?'rgba(120,170,255,0.85)':'rgba(232,210,160,0.9)');
+      tcCircle(tc.knob,s.ox+tc.vx*R,s.oy+tc.vy*R,R*0.9,'border:2px solid rgba(255,255,255,0.6);background:'+col+';');
+    }else{
+      tc.base.style.display='none';tc.knob.style.display='none';
+      if(play)tcCircle(tc.ghost,tc.gx,tc.gy,R*2,ring+'opacity:0.35;');
+      else tc.ghost.style.display='none';
+    }
+  }
+  function tcPt(t){var r=tc.layer.getBoundingClientRect();return[t.clientX-r.left,t.clientY-r.top];}
+  function tcAudio(){ensureAudio();if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume();}
+  // screen-space direction (x right, y down) -> camera-relative world unit vector
+  function tcWorld(sx,sy){
+    var f=-sy,r=sx,l=Math.sqrt(f*f+r*r);
+    if(l<1e-6)return null;
+    f/=l;r/=l;
+    var ca=cam.yaw;
+    return[Math.sin(ca)*f+Math.cos(ca)*r,Math.cos(ca)*f-Math.sin(ca)*r];
+  }
+  // read by resolvePhysics / updateCling in place of the WASD sum
+  function touchMoveVec(){
+    if(!tc.on||aiMode||!tc.stick||tc.mag<TILT_SNEAK||gameState!=='playing')return null;
+    return tcWorld(tc.vx,tc.vy);
+  }
+  function tcDirChar(v){
+    var ca=cam.yaw,f=v[0]*Math.sin(ca)+v[1]*Math.cos(ca),r=v[0]*Math.cos(ca)-v[1]*Math.sin(ca);
+    return Math.abs(f)>=Math.abs(r)?(f>0?'w':'s'):(r>0?'d':'a');
+  }
+  // dodge: cling step on a wall, roll when sneaking, dash otherwise
+  function touchDodge(v,roll){
+    if(gameState!=='playing'||aimMode)return;
+    if(!v)v=[Math.sin(player.facing),Math.cos(player.facing)];
+    var ch=tcDirChar(v);
+    if(player.cling){clingStep(ch);return;}
+    if(roll&&player.grounded){tryRoll(ch);return;}
+    tryDashDir(v[0],v[1]);
+  }
+  function tcStickTo(x,y){
+    var s=tc.stick,R=tc.R,dx=x-s.ox,dy=y-s.oy,l=Math.sqrt(dx*dx+dy*dy);
+    if(l>R){s.ox+=dx/l*(l-R);s.oy+=dy/l*(l-R);dx=x-s.ox;dy=y-s.oy;l=R;} // the base follows the thumb
+    tc.vx=dx/R;tc.vy=dy/R;tc.mag=l/R;
+    if(tc.mag>s.max)s.max=tc.mag;
+  }
+  function tcTurn(dx,dy,k){
+    if(gameState!=='playing'||manualPause)return;
+    var s=LOOK_SENS*k/tc.u;
+    cam.yaw+=dx*s;cam.pitch-=dy*s;
+    cam.pitch=clamp(cam.pitch,-1.05,aimMode?1.0:0.55);
+  }
+  function tcRelease(){
+    tc.stick=null;tc.look=null;tc.vx=tc.vy=tc.mag=0;tc.clingT=0;
+    if(tc.hook){tc.hook=null;aimMode=false;}
+    for(var id in tc.press){var b=tc.btns[tc.press[id]];if(b)b.classList.remove('dn');}
+    tc.press={};
+    keys.sp=false;if(!aiMode)keys.sneak=false;
+    tcDrawStick();
+  }
+  function tcPress(n,t,p){
+    if(n==='close'){
+      var cb=_wk&&_wk.querySelector('.btn-close');
+      if(cb)cb.click();else if(_wk)_wk.classList.add('closed');
+      return;
+    }
+    if(gameState!=='playing')return;
+    if(n==='pause'){manualPause=!manualPause;if(manualPause)tcRelease();updateOverlay();return;}
+    if(manualPause)return;
+    tc.press[t.identifier]=n;tc.btns[n].classList.add('dn');
+    if(n==='slash'){if(!aimMode)tryAttack();}
+    else if(n==='jump'){spJustPressed=true;keys.sp=true;}
+    else if(n==='hook'){
+      if(player.grappling)toggleAim(); // pressed mid-pull: let go
+      else{
+        if(player.cling)releaseCling();
+        if(!aimMode)toggleAim();
+        if(aimMode)tc.hook={id:t.identifier,x:p[0],y:p[1]};
+      }
+    }
+    else if(n==='star')tryShuriken();
+    else if(n==='dodge')touchDodge(touchMoveVec(),keys.sneak);
+  }
+  function tcStart(e){
+    e.preventDefault();e.stopPropagation();
+    tcAudio();
+    for(var i=0;i<e.changedTouches.length;i++){
+      var t=e.changedTouches[i],tg=t.target,p=tcPt(t);
+      var el=tg&&tg.closest?tg.closest('[data-kg3t]'):null;
+      if(el){tcPress(el.getAttribute('data-kg3t'),t,p);continue;}
+      if(gameState==='title'){startGame();continue;}
+      if(gameState==='dead'){if(stateTimer<=0)reviveAtCheckpoint();continue;}
+      if(gameState==='win'){if(stateTimer<=0){gameState='title';_ovActive='';updateOverlay();}continue;}
+      if(gameState!=='playing')continue;
+      if(manualPause){
+        // the pause screen keeps its mouse handlers: DEBUG / AI TEST / RESET, or resume
+        var pe=tg&&_scrPause.contains(tg)?tg:_scrPause;
+        pe.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true}));
+        continue;
+      }
+      if(p[0]<tc.lw*0.5&&!tc.stick){
+        tc.stick={id:t.identifier,ox:p[0],oy:p[1],x0:p[0],y0:p[1],t0:_time,max:0};
+        tc.vx=tc.vy=tc.mag=0;
+      }else if(!tc.look)tc.look={id:t.identifier,x:p[0],y:p[1]};
+    }
+    tcDrawStick();
+  }
+  function tcMove(e){
+    e.preventDefault();e.stopPropagation();
+    for(var i=0;i<e.changedTouches.length;i++){
+      var t=e.changedTouches[i],id=t.identifier,p=tcPt(t);
+      if(tc.stick&&id===tc.stick.id)tcStickTo(p[0],p[1]);
+      else if(tc.look&&id===tc.look.id){tcTurn(p[0]-tc.look.x,p[1]-tc.look.y,1);tc.look.x=p[0];tc.look.y=p[1];}
+      else if(tc.hook&&id===tc.hook.id){tcTurn(p[0]-tc.hook.x,p[1]-tc.hook.y,0.6);tc.hook.x=p[0];tc.hook.y=p[1];}
+    }
+    tcDrawStick();
+  }
+  function tcEnd(e){
+    e.preventDefault();e.stopPropagation();
+    tcAudio();
+    var cancel=e.type==='touchcancel';
+    for(var i=0;i<e.changedTouches.length;i++){
+      var t=e.changedTouches[i],id=t.identifier,pn=tc.press[id];
+      if(pn){delete tc.press[id];tc.btns[pn].classList.remove('dn');if(pn==='jump')keys.sp=false;}
+      if(tc.stick&&id===tc.stick.id){
+        var s=tc.stick,p=tcPt(t);
+        if(DODGE_MODE==='a'&&!cancel&&_time-s.t0<=FLICK_T&&s.max>=TILT_WALK){
+          // plan A: a quick flick of the stick dodges (a roll if you were just sneaking)
+          touchDodge(tcWorld(p[0]-s.x0,p[1]-s.y0),s.t0-tc.sneakEndT<0.6);
+        }else if(tc.mag>=TILT_SNEAK&&tc.mag<TILT_WALK)tc.sneakEndT=_time;
+        tc.stick=null;tc.vx=tc.vy=tc.mag=0;
+      }
+      if(tc.look&&id===tc.look.id)tc.look=null;
+      if(tc.hook&&id===tc.hook.id){
+        tc.hook=null;
+        if(aimMode){
+          if(!cancel)fireGrapple();
+          if(aimMode){aimMode=false;playSound('aimoff');} // missed: lower the hook
+        }
+      }
+    }
+    tcDrawStick();
+  }
+  // once per physics step (resolvePhysics): sneak by tilt, auto cling, camera follow
+  function touchFrame(dt){
+    if(!tc.on||aiMode)return;
+    var m=tc.stick?tc.mag:0,moving=m>=TILT_SNEAK;
+    keys.sneak=moving&&m<TILT_WALK&&!player.cling;
+    // wall cling: hold the stick gently into a wall for CLING_HOLD seconds
+    var w=!player.cling&&keys.sneak&&player.grounded&&!aimMode?findClingWall():null,v=w?touchMoveVec():null;
+    if(w&&v&&-(v[0]*w.nx+v[1]*w.ny)>0.7){
+      tc.clingT+=dt;
+      if(tc.clingT>=CLING_HOLD){tc.clingT=0;enterCling();}
+    }else tc.clingT=0;
+    // while the look thumb rests, the camera slowly swings behind the run
+    tc.lookIdle=(tc.look||tc.hook)?0:tc.lookIdle+dt;
+    if(CAM_FOLLOW>0&&moving&&!aimMode&&!player.cling&&tc.lookIdle>0.5){
+      var hs=Math.sqrt(player.vx*player.vx+player.vy*player.vy);
+      if(hs>0.5){
+        var d=Math.atan2(player.vx,player.vy)-cam.yaw;
+        while(d>PI)d-=TAU;while(d<-PI)d+=TAU;
+        if(Math.abs(d)<2.3)cam.yaw+=d*Math.min(1,CAM_FOLLOW*dt*Math.min(1,hs/WALK_SPD)*Math.min(1,(tc.lookIdle-0.5)*2));
+      }
+    }
+  }
+  function touchStarted(){
+    showHint(DODGE_MODE==='a'?'TILT A LITTLE: SNEAK - FLICK THE STICK: DODGE':'TILT A LITTLE: SNEAK - HOLD INTO A WALL: CLING');
+  }
+  // cling-hold progress over the ninja's head
+  function renderTouchHUD(){
+    if(!tc.on||tc.clingT<=0||player.cling)return;
+    var pr=project(player.x,player.y,player.z+1.9);
+    if(!pr)return;
+    hud.strokeStyle='rgba(140,200,255,0.85)';hud.lineWidth=2;
+    hud.beginPath();hud.arc(pr[0],pr[1],6,-PI/2,-PI/2+TAU*Math.min(1,tc.clingT/CLING_HOLD));hud.stroke();
+  }
+  function tcSync(){
+    var want=!!(isMobileKg&&isKgOpen());
+    if(want===tc.on)return;
+    tc.on=want;
+    if(want){
+      if(!tc.layer)tcBuild();
+      tc.layer.insertBefore(_cw,tc.ui);
+      _cw.style.cssText='position:absolute;left:0;top:0;line-height:0;width:352px;transform-origin:0 0;';
+      tc.layer.style.display='block';
+      tcLayout();
+    }else{
+      tcRelease();
+      if(gameState==='playing')manualPause=true; // reopening shows PAUSED
+      _kb.appendChild(_cw);_cw.style.cssText=_cwCss;
+      if(tc.layer)tc.layer.style.display='none';
+    }
+  }
+  // test helpers (_kage3Test.touch / touchPoint)
+  function touchTestInfo(){
+    return{mobile:isMobileKg,layer:tc.on&&!!tc.layer&&_cw.parentNode===tc.layer,scheme:DODGE_MODE,
+      stick:tc.stick?{mag:+tc.mag.toFixed(3),vx:+tc.vx.toFixed(3),vy:+tc.vy.toFixed(3)}:null,
+      look:!!tc.look,hook:!!tc.hook,aim:aimMode,sneak:keys.sneak,cling:player.cling,clingT:+tc.clingT.toFixed(3),
+      paused:manualPause,yaw:+cam.yaw.toFixed(3),pitch:+cam.pitch.toFixed(3)};
+  }
+  // client px of a control (+ dx, dy in % of the short side): 'ghost' is the resting stick, 'look' an empty spot
+  function touchTestPoint(n,dx,dy){
+    if(!tc.layer)return null;
+    var r=tc.layer.getBoundingClientRect(),x,y,u=tc.u;
+    if(n==='ghost'){x=tc.gx;y=tc.gy;}
+    else if(n==='look'){x=tc.lw*0.62;y=tc.lh*0.5;}
+    else{var b=tc.btns[n].getBoundingClientRect();x=b.left+b.width/2-r.left;y=b.top+b.height/2-r.top;}
+    return[[r.left+x+(dx||0)*u,r.top+y+(dy||0)*u]];
+  }
+  // stand the ninja just south of the nearest wall, camera facing it (cling test)
+  function touchTestWall(){
+    var best=null,bd=1e9;
+    for(var i=0;i<solids.length;i++){
+      var s=solids[i];
+      if(s.w<1.6)continue;
+      var x=s.x,y=s.y-s.d/2-PLAYER_R-0.12,g=groundTopAt(x,y,s.z0+0.3,PLAYER_R*0.7);
+      if(g<-900||Math.abs(g-s.z0)>0.3||s.top<g+1.6||pointInSolid(x,y,g+0.7,PLAYER_R))continue;
+      var d=dist2d(x,y,player.x,player.y);
+      if(d<bd){bd=d;best=[x,y,g];}
+    }
+    if(!best)return null;
+    player.x=best[0];player.y=best[1];player.z=best[2];player.vx=player.vy=player.vz=0;
+    player.facing=0;cam.yaw=0;cam.pitch=-0.18;
+    return best;
+  }
+  if(_wk&&isMobileKg)new MutationObserver(tcSync).observe(_wk,{attributes:true,attributeFilter:['class']});
+  tcSync();
 
   // ===== WINDOW STATE =====
   function isKgOpen(){
@@ -4238,6 +4614,9 @@
     },
     warp:function(x,y,z){player.x=x;player.y=y;player.z=z;player.vx=player.vy=player.vz=0;},
     give:function(){player.hasDouble=true;player.hasHook=true;player.shuriken=8;},
+    touch:function(){return touchTestInfo();},
+    touchPoint:function(n,dx,dy){return touchTestPoint(n,dx,dy);},
+    touchWall:function(){return touchTestWall();},
     zone:function(n){buildZone(n);},
     lock:function(v){pointerLocked=!!v;},
     aim:function(yaw,pitch){cam.yaw=yaw;cam.pitch=pitch;},
