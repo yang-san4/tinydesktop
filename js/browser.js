@@ -252,6 +252,19 @@
   ];
   var palPaint = { R: '#e04040', G: '#40c040', B: '#4080e0', H: '#aa8844' };
 
+  // Castle at night (small, for news) — every window dark but the top one
+  var artCastleSm = [
+    '...RR...',
+    '..RRRR..',
+    '...WL...',
+    '.RRRRRR.',
+    '..WDWD..',
+    'RRRRRRRR',
+    '.WDWDWD.',
+    'SSSSSSSS'
+  ];
+  var palCastleSm = { R: '#5a6478', W: '#c8c4b8', D: '#2a2a34', L: '#ffd060', S: '#6a6a70' };
+
   // Guestbook user avatars
   var artAvatar1 = [
     '.HHH.',
@@ -504,7 +517,8 @@
       { art: artFishSm, pal: palFishSm, t: 'Left Half of Fish Recalled', s: 'TinyMart promises full refund of 4.50px.', href: 'tiny://mart' },
       { art: artPaint, pal: palPaint, t: 'Kevin Updates Homepage', s: 'Visitor counter now displays 7 digits. "Ambitious", say critics.', href: 'tiny://kevin' },
       { art: artMazeSm, pal: palMazeSm, t: 'Tetris Block Shortage', s: 'I-pieces delayed. Players advised to leave a column open anyway.', href: '' },
-      { art: artFishSm, pal: palFishSm, t: 'Solitaire Champion Retires', s: '"I have seen every card", says local legend.', href: '' }
+      { art: artFishSm, pal: palFishSm, t: 'Solitaire Champion Retires', s: '"I have seen every card", says local legend.', href: '' },
+      { art: artCastleSm, pal: palCastleSm, t: 'Castle Lights Left On. Lord "just sleeping".', s: 'Top floor window lit all week. Best seen from a tall pagoda, says one wet reader.', href: 'tiny://mart' }
     ];
     var rng = seededRng(daySeed());
     var picks = [];
@@ -765,6 +779,7 @@
     { name: 'Premium Canned Air', price: 9.99, desc: 'Sourced from above the taskbar.', col: '#9ad0ff' },
     { name: '1 (one) Polygon', price: 3.00, desc: 'Slightly used in GEKKO. Some neon residue.', col: '#b967ff' },
     { name: 'Bag of Lorem Ipsum', price: 12.99, desc: 'Dolor sit amet. Open-box item.', col: '#c8a050' },
+    { name: 'Gold Jinbaori (pre-owned)', price: 88.00, desc: 'Small tear in the back.', col: '#f2cc59' },
     { name: 'Mystery Box', price: 99.99, desc: 'Contains a smaller mystery box.', col: '#7dff8a' }
   ];
   pages['tiny://mart'] = function () {
@@ -2572,11 +2587,154 @@
     }
   }
 
+  // --- KAGE III trailer: rain on the mountain temple, falls, five-storey pagoda ---
+  // the big strike at 0:14 lights the cave behind the falls (gold glint)
+  function animKage3(ctx, w, h, frame) {
+    var t = frame % 288;
+    // lightning: far flickers + one close strike at 0:14 (frame 168)
+    var flash = 0;
+    if (t >= 30 && t < 33) flash = 0.35;
+    else if (t >= 96 && t < 98) flash = 0.3;
+    else if (t >= 214 && t < 216) flash = 0.4;
+    else if (t >= 168 && t < 176) flash = 1 - (t - 168) / 8;
+    // night sky (brightens on flash, silhouettes stay dark)
+    var grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, flash > 0 ? 'rgba(' + Math.round(40 + 120 * flash) + ',' + Math.round(44 + 124 * flash) + ',' + Math.round(70 + 140 * flash) + ',1)' : '#070912');
+    grad.addColorStop(0.6, flash > 0 ? 'rgba(' + Math.round(30 + 90 * flash) + ',' + Math.round(36 + 96 * flash) + ',' + Math.round(56 + 110 * flash) + ',1)' : '#11162a');
+    grad.addColorStop(1, '#1a2236');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    // the close strike: jagged bolt over the gorge
+    if (t >= 168 && t < 171) {
+      ctx.fillStyle = '#f0f4ff';
+      var bx = 30, by = 0;
+      var zig = [[-2, 3], [1, 3], [-3, 4], [2, 3], [-2, 3]];
+      for (var z = 0; z < zig.length; z++) {
+        var nx = bx + zig[z][0], ny = by + zig[z][1];
+        for (var s = 0; s <= zig[z][1]; s++) ctx.fillRect(Math.round(bx + (nx - bx) * s / zig[z][1]), by + s, 1, 1);
+        bx = nx; by = ny;
+      }
+    }
+    // far ridge
+    ctx.fillStyle = '#151b2c';
+    ctx.beginPath();
+    ctx.moveTo(0, 30); ctx.lineTo(12, 24); ctx.lineTo(24, 19); ctx.lineTo(36, 26); ctx.lineTo(46, 24); ctx.lineTo(56, 21); ctx.lineTo(66, 27); ctx.lineTo(80, 24);
+    ctx.lineTo(80, 50); ctx.lineTo(0, 50); ctx.closePath(); ctx.fill();
+    // left cliff (the falls drop over its lip)
+    ctx.fillStyle = '#0b0f1a';
+    ctx.beginPath();
+    ctx.moveTo(0, 10); ctx.lineTo(17, 10); ctx.lineTo(20, 44); ctx.lineTo(0, 44); ctx.closePath(); ctx.fill();
+    // temple cliff
+    ctx.beginPath();
+    ctx.moveTo(26, 50); ctx.lineTo(32, 40); ctx.lineTo(40, 36); ctx.lineTo(50, 28); ctx.lineTo(80, 22); ctx.lineTo(80, 50); ctx.closePath(); ctx.fill();
+    // plunge pool
+    ctx.fillStyle = '#0a1220';
+    ctx.fillRect(0, 43, 30, 7);
+    ctx.fillStyle = 'rgba(150,175,215,0.25)';
+    for (var rp = 0; rp < 4; rp++) ctx.fillRect(2 + rp * 7 + Math.floor(Math.sin(frame * 0.2 + rp) * 1.5), 45 + (rp % 2) * 2, 3, 1);
+    // cave behind the falls
+    ctx.fillStyle = '#04060a';
+    ctx.fillRect(11, 30, 4, 11);
+    // waterfall: translucent sheet + streaks falling fast
+    ctx.fillStyle = flash > 0.5 ? 'rgba(120,140,175,0.75)' : 'rgba(60,78,108,0.75)';
+    ctx.fillRect(10, 10, 6, 33);
+    ctx.fillStyle = flash > 0.5 ? '#e8f0ff' : '#9ab4d8';
+    for (var fx = 0; fx < 6; fx++) {
+      var off = (frame * 3 + fx * 7) % 9;
+      for (var fy = 10 + off; fy < 43; fy += 9) ctx.fillRect(10 + fx, fy, 1, 3);
+    }
+    // what the strike shows behind the falls
+    if (t >= 168 && t < 180) {
+      ctx.fillStyle = t < 176 ? '#f2cc59' : 'rgba(217,179,77,0.5)';
+      ctx.fillRect(12, 35, 2, 1);
+      ctx.fillRect(13, 33, 1, 1);
+    }
+    // mist at the foot of the falls
+    ctx.fillStyle = 'rgba(200,210,230,0.12)';
+    for (var m = 0; m < 3; m++) ctx.fillRect(7 + m * 3 + Math.floor(Math.sin(frame * 0.15 + m * 2) * 2), 41 - (m % 2), 5, 2);
+    // suspension bridge (sways a little)
+    var sway = Math.sin(frame * 0.08) * 0.6;
+    for (var bxp = 17; bxp <= 33; bxp++) {
+      var k = (bxp - 17) / 16;
+      var byp = Math.round(12 + 13 * k + (3 + sway) * Math.sin(Math.PI * k));
+      ctx.fillStyle = '#3a3020';
+      ctx.fillRect(bxp, byp, 1, 1);
+      if (bxp % 3 === 0) { ctx.fillStyle = '#2a2a30'; ctx.fillRect(bxp, byp - 2, 1, 2); }
+    }
+    // main hall on stilts (kakezukuri)
+    ctx.fillStyle = '#252c3e';
+    var stilt = [10, 7, 4, 1];
+    for (var st = 0; st < 4; st++) ctx.fillRect(35 + st * 4, 30, 1, stilt[st]);
+    ctx.fillRect(35, 34, 9, 1);
+    ctx.fillStyle = '#121828';
+    ctx.fillRect(34, 24, 17, 6);
+    ctx.fillStyle = '#1e2638';
+    ctx.fillRect(37, 21, 11, 1);
+    ctx.fillRect(35, 22, 15, 1);
+    ctx.fillRect(32, 23, 21, 1);
+    // paper windows (one flickers now and then)
+    for (var wi = 0; wi < 4; wi++) {
+      if ((frame + wi * 13) % 50 > 3) { ctx.fillStyle = '#ffb060'; ctx.fillRect(37 + wi * 3, 26, 1, 2); }
+    }
+    // hanging lantern at the eave
+    ctx.fillStyle = '#ff9040';
+    ctx.fillRect(52 + Math.round(Math.sin(frame * 0.12) * 0.6), 24, 1, 2);
+    // five-storey pagoda
+    var tiers = [[20, 13, 7], [17, 11, 6], [14, 10, 5], [11, 9, 5], [8, 8, 4]];
+    for (var ti = 0; ti < tiers.length; ti++) {
+      var ry = tiers[ti][0], rw = tiers[ti][1], bw = tiers[ti][2];
+      ctx.fillStyle = '#121828';
+      ctx.fillRect(66 - Math.floor(bw / 2), ry + 1, bw, 2);
+      ctx.fillStyle = '#1e2638';
+      ctx.fillRect(66 - Math.floor(rw / 2), ry, rw, 1);
+    }
+    ctx.fillStyle = '#121828';
+    ctx.fillRect(62, 23, 9, 2);
+    ctx.fillStyle = '#2a3040';
+    ctx.fillRect(66, 2, 1, 6);
+    // someone on the top roof: dark body, red scarf in the wind
+    if (t >= 186) {
+      ctx.fillStyle = flash > 0 ? '#0a0c14' : '#29304d';
+      ctx.fillRect(68, 5, 1, 3);
+      ctx.fillStyle = '#cc292e';
+      var flap = Math.floor(frame / 3) % 2;
+      ctx.fillRect(69, 5 + flap, 2, 1);
+      if (flap) ctx.fillRect(71, 5, 1, 1);
+    }
+    // rain over everything
+    ctx.fillStyle = flash > 0.5 ? 'rgba(230,236,255,0.5)' : 'rgba(160,180,220,0.35)';
+    for (var r = 0; r < 46; r++) {
+      var rx = (r * 37 + frame) % (w + 6) - 3;
+      var ry2 = (r * 23 + frame * 4) % (h + 6) - 3;
+      ctx.fillRect(rx, ry2, 1, 2);
+      ctx.fillRect(rx - 1, ry2 + 2, 1, 1);
+    }
+    // logo at the end
+    if (t >= 228) {
+      ctx.fillStyle = 'rgba(0,0,0,0.7)';
+      ctx.fillRect(0, 15, w, 19);
+      ctx.font = '9px monospace';
+      var wk = ctx.measureText('KAGE ').width, wi3 = ctx.measureText('III').width;
+      var lx = Math.round((w - wk - wi3) / 2);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#e8d2a0';
+      ctx.fillText('KAGE', lx, 25);
+      ctx.fillStyle = '#d04050';
+      ctx.fillText('III', lx + wk, 25);
+      ctx.textAlign = 'center';
+      ctx.font = '5px monospace';
+      ctx.fillStyle = '#e8d2a0';
+      ctx.fillText('TEMPLE', w / 2, 32);
+    }
+  }
+
   // Video list data
   // dur = seconds (at 12fps); Infinity-ish durations behave like livestreams/marathons
   var videoList = [
     { id: 'gekkov2', title: 'GEKKO v2 - Duskfall Trailer', ch: 'ArenaOfficial', chCol: '#ff0060', subs: '12K', age: 'NEW today', dur: 24, views: 302, likes: 88, anim: animGekkoV2,
       comments: [['PilotMomo', 'everything is purple now and i love it'], ['gravity_fan', 'fell off the map 6 times. worth it'], ['Kevin', 'first']] },
+    { id: 'kage3', title: 'KAGE III - Mountain Temple Trailer', ch: 'ShinobiClan', chCol: '#cc292e', subs: '6.6K', age: '3 days ago', dur: 24, views: 1105, likes: 140, anim: animKage3,
+      comments: [['wet_sandals', '0:14 look behind the falls'], ['sleepy_px', 'i loop this to fall asleep. 0:14 wakes me up every time'], ['monk_no_3', 'please stop climbing the pagoda'], ['Kevin', 'third']] },
     { id: 'fish', title: 'Relaxing Fish Tank', ch: 'AquariumFan', chCol: '#ff6030', subs: '3.1K', age: '2 weeks ago', dur: 32, views: 1243, likes: 211, anim: animFish,
       comments: [['sleepy_px', 'i play this every night to fall asleep'], ['FishFan99', 'the orange one is my favorite']] },
     { id: 'cat', title: 'Cat Does Nothing 10hr', ch: 'PixelPets', chCol: '#b08860', subs: '847', age: '847 days ago', dur: 36000, views: 847, likes: 847, anim: animCat,
@@ -2698,8 +2856,17 @@
   ];
   var palThGekkoV2 = { P: '#4d1a4d', S: '#ffd9a0', O: '#fa7347', D: '#1c1432', C: '#00e5ff', M: '#ff0060' };
 
-  var thumbArts = [thumbGekkoV2, thumbFish, thumbCat, thumbStars, thumbPiano, thumbSand, thumbMaze, thumbCity, thumbVtuber, thumbGekko];
-  var thumbPals = [palThGekkoV2, palThFish, palThCat, palThStars, palThPiano, palThSand, palThMaze, palThCity, palThVtuber, palThGekko];
+  var thumbKage3 = [
+    'WDDRD',
+    'WDDPD',
+    'WDLPP',
+    'WCCCC',
+    'BCCCC'
+  ];
+  var palThKage3 = { D: '#0e1424', W: '#9ab4d8', R: '#cc292e', P: '#2a3448', L: '#ffb060', C: '#05070c', B: '#3a4a66' };
+
+  var thumbArts = [thumbGekkoV2, thumbKage3, thumbFish, thumbCat, thumbStars, thumbPiano, thumbSand, thumbMaze, thumbCity, thumbVtuber, thumbGekko];
+  var thumbPals = [palThGekkoV2, palThKage3, palThFish, palThCat, palThStars, palThPiano, palThSand, palThMaze, palThCity, palThVtuber, palThGekko];
 
   pages['tiny://videos'] = function () {
     var accent = getAccentColor();
@@ -2791,7 +2958,9 @@
     { title: 'Mystery Box', url: 'tiny://mart', desc: 'Contains a smaller mystery box. 99.99px' },
     { title: 'How to stop falling off the map', url: 'tiny://videos', desc: 'GEKKO pilots guide: grapple early, grapple often' },
     { title: 'Tiny Webring', url: 'tiny://kevin', desc: 'A ring of websites. It is small but it is round.' },
-    { title: 'GEKKO v2 Duskfall Trailer', url: 'tiny://videos', desc: 'Official trailer: neon sky city at dusk, dragon included' }
+    { title: 'GEKKO v2 Duskfall Trailer', url: 'tiny://videos', desc: 'Official trailer: neon sky city at dusk, dragon included' },
+    { title: 'KAGE III Mountain Temple Trailer', url: 'tiny://videos', desc: 'Official trailer: rain, a waterfall, one five-storey pagoda' },
+    { title: 'Gold Jinbaori (pre-owned)', url: 'tiny://mart', desc: 'Small tear in the back. 88.00px' }
   ];
 
   // ----- 404 page -----
