@@ -16,9 +16,26 @@ Pinball を TinyWeb の台として `js/pinball.js` に作り直した（ブラ�
 - [ ] 手触りが決まったら `run.py feel fullrun --games pinball --update-baseline` で基準値を書く
 - [ ] Mac テーマの消灯ランプをディザの網にする（絵と音の担当の案で残したもの）
 - [ ] TinyWeb の側に台への手がかりを置く（prize ページ、Kevin のページなど）
+- [ ] proto/kage3 が先に main へ入ったら、main を取り込んで3か所の衝突を解いてから渡す（解き方は経緯の「マージの段取り」）
 
 ## 経緯
 ### 2026-10-22
+#### マージの段取りを KAGE III の担当と決めた
+- ディレクターから「Kage アップデートと相談してマージの対応決めて」と頼まれ、KAGE III の担当のセッション（tinydesktop-91）と決めた。
+- proto/kage3 と proto/pinball は、どちらも feat/game-team から切っている。
+- `git merge-tree` で重ねると、衝突は次の3か所で、どれも両方を残せば解ける。
+    - `docs/game/backlog.md` の「試遊待ち」: KAGE III、Pinball の順で両方を置く
+    - `tools/playtest/harness.js` の `DEFS`: kage3、pinball の順で両方を置き、kage3 の行末にカンマを足す
+    - `tools/playtest/run.py`: `GAMES = ['skyholm', 'kage', 'kage2', 'kage3', 'pinball']` にし、kage3 側の `PERF_GAMES = ['kage2', 'kage3']` の行を残す
+- マージの順番は固定しない。
+    - ディレクターの試遊を先に通ってマージされた方はそのままにし、後に入る方が main を取り込んで衝突を解いてから渡す
+- KAGE III 側は、試遊が済むまで harness.js・run.py・README・index.html・css を触らない。
+    - 試遊のあとの `/td-playtest` で backlog.md が変わるが、両方の項目を残せば解ける見込み
+- 両方を重ねた一時的な作業ツリーで run.py を回し、全部通った。
+    - boot・mobile・perf は PASS
+    - fullrun は、kage3 が105・108・101秒、pinball が229・304・284秒で win し、どちらも単独のときと同じだった
+    - 作業ツリーは確かめたあとに消し、ブランチは作っていない
+
 #### 何を作るかを決めた
 - ディレクターの依頼は「Pinball を作り直して欲しい」（2026年10月21日）。
     - KAGE III と同じく直接の依頼なので、候補表の「試遊待ち」に項目を足した。
