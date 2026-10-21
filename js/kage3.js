@@ -242,8 +242,16 @@
     '  vPos=aPos;vNrm=aNrm;vCol=aCol;vMat=aMat;\n'+
     '  vShadow=uLVP*vec4(aPos,1.0);\n'+
     '}';
+  // roof-height grid (baked by WEATHER from the solids): the topmost surface
+  // over each cell. Rain stops there; surfaces below it are indoors and dry.
+  var GLSL_ROOF=
+    'uniform sampler2D uRoof;uniform vec4 uRoofG;uniform vec2 uRoofZ;\n'+
+    'float roofTop(vec2 p){vec2 uv=(p-uRoofG.xy)*uRoofG.zw;\n'+
+    '  if(uv.x<0.0||uv.y<0.0||uv.x>1.0||uv.y>1.0)return -999.0;\n'+
+    '  float b=texture2D(uRoof,uv).r*255.0;return b<0.5?-999.0:uRoofZ.x+(b-1.0)*uRoofZ.y;}\n';
   // per-pixel: procedural materials (triplanar), moonlight + PCF shadow map,
-  // 6 point lights, animated water, height fog, soft tonemap
+  // 6 point lights, animated water, height fog, soft tonemap,
+  // rain (wet gloss, puddles, ripple rings, lantern streak reflections) and lightning
   var FS_WORLD=
     'precision mediump float;\n'+
     'varying vec3 vPos;varying vec3 vNrm;varying vec4 vCol;varying float vMat;varying vec4 vShadow;\n'+
@@ -252,10 +260,19 @@
     'uniform vec3 uCam;uniform vec3 uFogC;\n'+
     'uniform vec4 uLPos[6];uniform vec4 uLCol[6];\n'+
     'uniform sampler2D uShadowTex;uniform float uShadowOn;uniform float uTime;\n'+
+    'uniform vec2 uFog;uniform float uShadowPx;uniform int uNL;\n'+          // fog start + 1/range, shadow texel, lights in use
+    'uniform vec4 uWet;uniform vec4 uRip;uniform vec3 uFlash;uniform vec3 uSkyRef;\n'+ // wet,puddle,refl,ripple layers / ripple phases,rain / lightning / sky seen in water
+    GLSL_ROOF+
     'float hash3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}\n'+
     'float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\n'+
     'float vno(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);\n'+
     '  return mix(mix(hash2(i),hash2(i+vec2(1.0,0.0)),f.x),mix(hash2(i+vec2(0.0,1.0)),hash2(i+vec2(1.0,1.0)),f.x),f.y);}\n'+
+    // one ripple ring per cell, expanding with a phase the CPU keeps in [0,1)
+    'vec3 ripple(vec2 p,float ph){vec2 c=floor(p);vec2 f=fract(p)-0.5;\n'+
+    '  vec2 o=vec2(hash2(c+vec2(3.1,1.7)),hash2(c+vec2(7.7,5.3)))*0.28-0.14;\n'+
+    '  float t=fract(ph+hash2(c));vec2 d=f-o;float r=length(d);\n'+
+    '  float w=(r-0.02-t*0.26)*21.0;float s=exp(-w*w)*(1.0-t)*(1.0-t)*step(hash2(c+vec2(9.1,2.3)),0.7);\n'+
+    '  return vec3(d/(r+0.001)*w*s,s);}\n'+
     'void main(){\n'+
     '  vec3 n=normalize(vNrm);\n'+
     '  float em=vCol.a;\n'+
@@ -302,13 +319,33 @@
     '  }else{\n'+
     '    alb*=0.82+0.30*vno(tp*2.2);\n'+
     '  }\n'+
+    // rain: exposed (nothing above) wood/tile/stone/earth/rock darkens and glosses;
+    // walls look one step outward so the face under the eaves stays dry
+    '  float expo=step(roofTop(vPos.xy+n.xy*0.35)-0.12,vPos.z);\n'+
+    '  float wm=((m>1.5&&m<4.5)||(m>5.5&&m<6.5)||m>7.5)?1.0:0.0;\n'+
+    '  float wet=uWet.x*wm*expo*(1.0-em);\n'+
+    '  float flt=smoothstep(0.86,0.97,n.z);\n'+
+    '  float pud=0.0;\n'+
+    '  if(wet>0.01&&flt>0.0&&((m>3.5&&m<4.5)||(m>5.5&&m<6.5))){\n'+
+    '    float pn=vno(vPos.xy*0.27)*0.62+vno(vPos.xy*0.83+vec2(5.2,1.3))*0.38;\n'+
+    '    float th=0.80-uWet.y*0.6;pud=smoothstep(th,th+0.05,pn)*flt*step(0.01,uWet.y);\n'+
+    '  }\n'+
+    '  alb*=1.0-(0.34+0.24*pud)*wet;\n'+
+    '  if(m>6.5&&m<7.5){wet=uWet.x*expo;pud=1.0;}\n'+                     // open water: a mirror with rings
+    '  vec3 nW=n;float rip=0.0;\n'+
+    '  if(wet>0.01&&flt>0.5&&uWet.w>0.5){\n'+
+    '    vec3 r1=ripple(vPos.xy*1.25,uRip.x);vec2 g=r1.xy;rip=r1.z;\n'+
+    '    if(uWet.w>1.5){vec3 r2=ripple(vPos.xy*1.25+vec2(0.5),uRip.y);g+=r2.xy;rip=max(rip,r2.z);}\n'+
+    '    float rk=(0.08+0.92*pud)*wet*uRip.z;\n'+
+    '    nW=normalize(n+vec3(g*rk*0.16,0.0));rip*=rk;\n'+
+    '  }\n'+
     '  float sun=max(dot(n,uSunDir),0.0);\n'+
     '  float sh=1.0;\n'+
     '  if(uShadowOn>0.5){\n'+
     '    vec3 sc=vShadow.xyz;\n'+
     '    if(sc.x>0.005&&sc.x<0.995&&sc.y>0.005&&sc.y<0.995&&sc.z<1.0){\n'+
     '      float b2=0.0015+0.0035*(1.0-sun);\n'+
-    '      float px2=1.5/1024.0;\n'+
+    '      float px2=uShadowPx;\n'+
     '      sh=(step(sc.z-b2,texture2D(uShadowTex,sc.xy).r)\n'+
     '         +step(sc.z-b2,texture2D(uShadowTex,sc.xy+vec2(px2,0.0)).r)\n'+
     '         +step(sc.z-b2,texture2D(uShadowTex,sc.xy+vec2(0.0,px2)).r)\n'+
@@ -318,52 +355,91 @@
     '  }\n'+
     '  vec3 amb=mix(uAmbDn,uAmbUp,n.z*0.5+0.5);\n'+
     '  vec3 lit=alb*(amb+uSunCol*sun*sh);\n'+
+    '  lit+=alb*uFlash*(0.3+0.7*expo)*(0.55+0.45*max(n.z,0.0));\n'+        // lightning: sky light, dimmer indoors
     '  vec3 vdir=normalize(uCam-vPos);\n'+
-    '  float spec=pow(max(dot(reflect(-uSunDir,n),vdir),0.0),18.0)*0.16*(0.4+0.6*max(n.z,0.0));\n'+
+    '  float spec=pow(max(dot(reflect(-uSunDir,nW),vdir),0.0),mix(18.0,64.0,wet))*(0.16+0.5*wet)*(0.4+0.6*max(n.z,0.0));\n'+
     '  lit+=uSunCol*(spec*sh+sparkle);\n'+
+    '  float fres=pow(1.0-max(dot(nW,vdir),0.0),3.0);\n'+
+    '  lit+=uSkyRef*fres*wet*(0.2+0.8*pud)*flt+(amb+uSkyRef)*rip*0.5;\n'+            // wet ground mirrors the sky; rings catch it
+    // lantern reflections: a mirror image stretched toward the viewer (tight sideways,
+    // loose in depth), only for lights out in the open with nothing tall between
+    '  float wr=wet*(0.3+0.7*pud)*uWet.z*smoothstep(0.7,0.9,n.z);\n'+
+    '  vec3 refl=vec3(0.0);\n'+
+    '  vec3 R=reflect(-vdir,nW);\n'+
+    '  vec2 vh=vPos.xy-uCam.xy;vh=vh/max(length(vh),0.001);vec2 lat=vec2(-vh.y,vh.x);\n'+
     '  for(int i=0;i<6;i++){\n'+
+    '    if(i>=uNL)break;\n'+
     '    vec3 ld=uLPos[i].xyz-vPos;float d=length(ld);\n'+
     '    float att=max(0.0,1.0-d/max(uLPos[i].w,0.001))*uLCol[i].a;\n'+
-    '    float nd=max(dot(n,ld/max(d,0.001)),0.0);\n'+
+    '    vec3 L=ld/max(d,0.001);\n'+
+    '    float nd=max(dot(n,L),0.0);\n'+
     '    lit+=alb*uLCol[i].rgb*att*att*nd;\n'+
+    '    if(wr>0.004){\n'+
+    '      vec3 dv=R-L;float dl=dot(dv.xy,lat);\n'+
+    '      float gk=exp(-dl*dl*240.0-max(dot(dv,dv)-dl*dl,0.0)*7.0);\n'+
+    '      if(gk>0.02){\n'+
+    '        float occ=step(roofTop((vPos.xy+uLPos[i].xy)*0.5),max(vPos.z,uLPos[i].z)+0.3)*step(roofTop(uLPos[i].xy),uLPos[i].z+0.4);\n'+
+    '        refl+=uLCol[i].rgb*gk*occ*max(0.0,1.0-d/max(uLPos[i].w*2.2,0.001))*uLCol[i].a;\n'+
+    '      }\n'+
+    '    }\n'+
     '  }\n'+
+    '  lit+=min(refl*wr,vec3(0.85));\n'+                                     // capped; tonemap comes after the sum
     '  vec3 col=mix(lit,vCol.rgb,em);\n'+
     '  col=col/(1.0+0.22*max(col-vec3(0.75),vec3(0.0)));\n'+
     '  float dist=distance(vPos,uCam);\n'+
-    '  float fog=clamp((dist-'+FOG_START.toFixed(1)+')/('+(FOG_END-FOG_START).toFixed(1)+'),0.0,1.0);\n'+
+    '  float fog=clamp((dist-uFog.x)*uFog.y,0.0,1.0);\n'+
     '  fog*=mix(1.0,0.55,clamp(vPos.z*0.10,0.0,1.0));\n'+
     '  fog*=(1.0-em*0.5);\n'+
     '  gl_FragColor=vec4(mix(col,uFogC,fog),1.0);\n'+
     '}';
   var VS_BLEND=
     'attribute vec3 aPos;attribute vec4 aCol;\n'+
-    'uniform mat4 uVP;uniform vec3 uCam;\n'+
+    'uniform mat4 uVP;uniform vec3 uCam;uniform vec2 uFog;\n'+
     'varying vec4 vCol;varying float vFog;\n'+
     'void main(){gl_Position=uVP*vec4(aPos,1.0);vCol=aCol;\n'+
     '  float dist=distance(aPos,uCam);\n'+
-    '  vFog=clamp((dist-'+FOG_START.toFixed(1)+')/('+(FOG_END-FOG_START).toFixed(1)+'),0.0,1.0)*0.5;\n'+
+    '  vFog=clamp((dist-uFog.x)*uFog.y,0.0,1.0)*0.5;\n'+
     '}';
   var FS_BLEND=
     'precision mediump float;\n'+
     'varying vec4 vCol;varying float vFog;uniform vec3 uFogC;\n'+
     'void main(){gl_FragColor=vec4(mix(vCol.rgb,uFogC,vFog),vCol.a);}';
-  // Night sky: indigo gradient + full moon with halo + dense twinkling stars
+  // Night sky: indigo gradient + moon with halo + twinkling stars; rain closes the
+  // clouds over it, lightning lights them from the strike's side. Colors are uniforms.
   var VS_SKY=
     'attribute vec2 aPos;varying vec2 vUV;\n'+
     'void main(){vUV=aPos;gl_Position=vec4(aPos,0.9999,1.0);}';
   var FS_SKY=
-    'precision mediump float;varying vec2 vUV;\n'+
+    '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n'+
+    'varying vec2 vUV;\n'+
     'uniform mat4 uInvVP;uniform vec3 uSunDir;uniform float uTime;\n'+
+    'uniform vec3 uSkyTop;uniform vec3 uSkyHor;uniform vec3 uSkyBot;\n'+
+    'uniform vec4 uSkyW;uniform vec2 uCloud;uniform vec2 uCastle;\n'+     // rain, flash, flash azimuth / cloud drift / far castle on, rise
     'float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\n'+
     'float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);\n'+
     '  return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x),f.y);}\n'+
+    // KAGE II's keep, far to the south: stone base, four tiers with flared eaves, gable and shachi
+    'float keep(vec2 q){\n'+
+    '  float s=0.0;\n'+
+    '  if(q.y>=0.0&&q.y<3.0&&abs(q.x)<5.4-q.y*0.4)s=1.0;\n'+
+    '  for(int i=0;i<4;i++){\n'+
+    '    float fi=float(i),y0=3.0+fi*2.4,w=3.9-fi*0.75;\n'+
+    '    if(q.y>=y0&&q.y<y0+2.4&&abs(q.x)<w*0.78)s=1.0;\n'+
+    '    float e=q.y-y0-1.55;\n'+
+    '    if(e>=0.0&&e<0.85&&abs(q.x)<w+0.55-e*0.9)s=1.0;\n'+
+    '  }\n'+
+    '  float yt=12.6;\n'+
+    '  if(q.y>=yt&&q.y<yt+1.4&&abs(q.x)<1.7-(q.y-yt)*1.1)s=1.0;\n'+
+    '  if(q.y>=yt+0.8&&q.y<yt+1.8&&abs(abs(q.x)-1.05)<0.28)s=1.0;\n'+
+    '  return s;}\n'+
     'void main(){\n'+
     '  vec4 wp=uInvVP*vec4(vUV,1.0,1.0);\n'+
     '  vec3 dir=normalize(wp.xyz/wp.w);\n'+
     '  float h=dir.z;\n'+
-    '  vec3 top=vec3('+SKY_TOP[0]+','+SKY_TOP[1]+','+SKY_TOP[2]+');\n'+
-    '  vec3 hor=vec3('+SKY_HOR[0]+','+SKY_HOR[1]+','+SKY_HOR[2]+');\n'+
-    '  vec3 bot=vec3('+SKY_BOT[0]+','+SKY_BOT[1]+','+SKY_BOT[2]+');\n'+
+    '  float az=atan(dir.y,dir.x);\n'+
+    '  float rain=uSkyW.x;\n'+
+    '  float fa=0.5+0.5*cos(az-uSkyW.z);fa=uSkyW.y*(0.35+0.65*fa*fa);\n'+
+    '  vec3 top=uSkyTop,hor=uSkyHor,bot=uSkyBot;\n'+
     '  vec3 col;\n'+
     '  if(h>0.0){col=mix(hor,top,pow(clamp(h*1.5,0.0,1.0),0.65));}\n'+
     '  else{col=mix(hor,bot,clamp(-h*3.0,0.0,1.0));}\n'+
@@ -372,20 +448,31 @@
     '    vec2 sp=dir.xy/(0.001+dir.z)*16.0;\n'+
     '    float st=step(0.997,hash(floor(sp)));\n'+
     '    float tw=0.55+0.45*sin(uTime*2.0+hash(floor(sp)+7.0)*40.0);\n'+
-    '    col+=vec3(st)*tw*clamp((h-0.05)*2.4,0.0,0.9);\n'+
+    '    col+=vec3(st)*tw*clamp((h-0.05)*2.4,0.0,0.9)*(1.0-0.92*rain);\n'+
     '  }\n'+
-    '  col+=vec3(0.95,0.95,0.85)*smoothstep(0.9985,0.9990,md);\n'+      // full moon, larger
-    '  col+=vec3(0.55,0.60,0.80)*pow(md,140.0)*0.8;\n'+
-    '  col+=vec3(0.25,0.3,0.5)*pow(md,10.0)*0.38;\n'+
+    '  col+=vec3(0.95,0.95,0.85)*smoothstep(0.9985,0.9990,md)*(1.0-0.7*rain);\n'+   // the moon, veiled by rain
+    '  col+=vec3(0.55,0.60,0.80)*pow(md,140.0)*0.8*(1.0-0.5*rain);\n'+
+    '  col+=vec3(0.25,0.3,0.5)*pow(md,10.0)*(0.38+0.18*rain);\n'+
     '  if(h>0.02){\n'+                                                   // drifting night clouds
-    '    vec2 cp=dir.xy/(0.18+dir.z)*1.4+vec2(uTime*0.009,uTime*0.004);\n'+
+    '    vec2 cp=dir.xy/(0.18+dir.z)*1.4+uCloud;\n'+
     '    float cn=vnoise(cp)*0.62+vnoise(cp*2.3+7.0)*0.38;\n'+
-    '    float cl=smoothstep(0.52,0.80,cn)*clamp(h*4.0,0.0,1.0);\n'+
+    '    float cl=smoothstep(0.52-0.30*rain,0.80-0.22*rain,cn)*clamp(h*4.0,0.0,1.0);\n'+
     '    vec3 cc=mix(vec3(0.06,0.08,0.17),vec3(0.30,0.34,0.50),clamp(pow(md,5.0)*0.9+0.18,0.0,1.0));\n'+
+    '    cc+=vec3(0.80,0.86,1.10)*fa*(0.45+0.55*cn);\n'+
     '    col=mix(col,cc,cl*0.85);\n'+
     '  }\n'+
+    '  col+=vec3(0.42,0.47,0.66)*fa*clamp(h*2.0+0.4,0.0,1.0);\n'+
+    '  if(uCastle.x>0.5&&uCastle.y>0.01){\n'+                                            // far castle: rises over the ridge only from up high
+    '    float S=0.005,azc=-1.5708;\n'+
+    '    float rc=0.040+0.050*vnoise(vec2(azc*2.5,3.7))+0.018*sin(azc*9.0);\n'+
+    '    vec2 q=vec2((az-azc)/S,(h-(rc-0.1025+uCastle.y*0.105))/S);\n'+
+    '    if(abs(q.x)<7.0&&q.y>-1.0&&q.y<15.0){\n'+
+    '      col=mix(col,vec3(0.030,0.034,0.075),keep(q)*0.78);\n'+
+    '      float wl=step(abs(q.x),0.62)*step(abs(q.y-11.0),0.62);\n'+
+    '      col+=vec3(1.0,0.70,0.36)*wl*(0.80+0.12*sin(uTime*3.1));\n'+
+    '    }\n'+
+    '  }\n'+
     '  if(h<0.16&&h>-0.06){\n'+                                          // far mountain ridges
-    '    float az=atan(dir.y,dir.x);\n'+
     '    float ridge=0.040+0.050*vnoise(vec2(az*2.5,3.7))+0.018*sin(az*9.0);\n'+
     '    float m=smoothstep(ridge,ridge-0.025,h);\n'+
     '    col=mix(col,vec3(0.040,0.050,0.110),m*0.95);\n'+
@@ -439,10 +526,10 @@
 
   // ===== POST: bloom + cinematic grade (scene renders to an FBO first) =====
   var VS_POST='attribute vec2 aPos;varying vec2 vUV;void main(){vUV=aPos*0.5+0.5;gl_Position=vec4(aPos,0.0,1.0);}';
-  var FS_BRIGHT='precision mediump float;varying vec2 vUV;uniform sampler2D uTex;'+
+  var FS_BRIGHT='precision mediump float;varying vec2 vUV;uniform sampler2D uTex;uniform vec2 uTh;'+
     'void main(){vec3 c=texture2D(uTex,vUV).rgb;'+
     'float l=dot(c,vec3(0.299,0.587,0.114));'+
-    'gl_FragColor=vec4(c*smoothstep(0.62,0.92,l)*1.0,1.0);}';
+    'gl_FragColor=vec4(c*smoothstep(uTh.x,uTh.y,l)*1.0,1.0);}';
   var FS_BLUR='precision mediump float;varying vec2 vUV;uniform sampler2D uTex;uniform vec2 uDir;'+
     'void main(){vec3 a=vec3(0.0);'+
     'a+=texture2D(uTex,vUV-uDir*2.0).rgb*0.12;'+
@@ -451,8 +538,8 @@
     'a+=texture2D(uTex,vUV+uDir).rgb*0.23;'+
     'a+=texture2D(uTex,vUV+uDir*2.0).rgb*0.12;'+
     'gl_FragColor=vec4(a,1.0);}';
-  var FS_FINAL='precision mediump float;varying vec2 vUV;uniform sampler2D uTex;uniform sampler2D uBloom;'+
-    'void main(){vec3 c=texture2D(uTex,vUV).rgb+texture2D(uBloom,vUV).rgb*0.75;'+
+  var FS_FINAL='precision mediump float;varying vec2 vUV;uniform sampler2D uTex;uniform sampler2D uBloom;uniform float uBloomK;'+
+    'void main(){vec3 c=texture2D(uTex,vUV).rgb+texture2D(uBloom,vUV).rgb*uBloomK;'+
     'float l=dot(c,vec3(0.299,0.587,0.114));'+
     'c=mix(c,c*c*(3.0-2.0*c),0.22);'+
     'c+=vec3(0.012,0.018,0.045)*(1.0-l);'+
@@ -485,7 +572,7 @@
 
   // ===== SHADOW MAP (moonlight, ortho around the player) =====
   var shadowExt=gl.getExtension('WEBGL_depth_texture');
-  var SHADOW_RES=1024,shadowOn=!!shadowExt;
+  var SHADOW_RES=1024,SHADOW_SPAN=34,shadowOn=!!shadowExt; // both follow the quality tier (WEATHER)
   var shadowTex=null,shadowFBO=null,_lvp=null,_lvpBias=null;
   if(shadowOn){
     shadowTex=gl.createTexture();
@@ -500,6 +587,8 @@
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,SHADOW_RES,SHADOW_RES,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
     shadowFBO=gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFBO);
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,shadowColor,0);
@@ -516,7 +605,7 @@
     if(!shadowOn){_lvpBias=null;return;}
     var ex=player.x+MOON_DIR[0]*30,ey=player.y+MOON_DIR[1]*30,ez=player.z+MOON_DIR[2]*30;
     var view=matLookDir(ex,ey,ez,-MOON_DIR[0],-MOON_DIR[1],-MOON_DIR[2]);
-    var e2=34;
+    var e2=SHADOW_SPAN;
     _lvp=matMul(matOrtho(-e2,e2,-e2,e2,2,72),view);
     var B=[0.5,0,0,0, 0,0.5,0,0, 0,0,0.5,0, 0.5,0.5,0.5,1];
     _lvpBias=matMul(B,_lvp);
@@ -554,6 +643,7 @@
     gl.useProgram(progBright);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,fboScene.tex);
     gl.uniform1i(locBr.uTex,0);
+    wxBloomUniforms(progBright);
     fsQuad(locBr.aPos);
     gl.bindFramebuffer(gl.FRAMEBUFFER,fboBloomB.fb);
     gl.useProgram(progBlur);
@@ -571,6 +661,7 @@
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,fboScene.tex);
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,fboBloomA.tex);
     gl.uniform1i(locF.uTex,0);gl.uniform1i(locF.uBloom,1);
+    wxBloomUniforms(progFinal);
     fsQuad(locF.aPos);
     gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST);
@@ -1306,7 +1397,8 @@
   }
   // ===== TIME SCALE (hit-stop) =====
   var timeScale=1,hitStopT=0;
-  function hitStopFor(sec){hitStopT=Math.max(hitStopT,sec);}
+  var FX_HITSTOP=1,FX_SHAKE=1; // multipliers, tuned in WEATHER's 'kage3-rain' group
+  function hitStopFor(sec){hitStopT=Math.max(hitStopT,sec*FX_HITSTOP);}
 
   // ===== COMBAT: 3-hit katana combo =====
   // atkPhase: 0 idle, 1 windup, 2 active, 3 recover
@@ -1729,6 +1821,7 @@
       var lb=lanterns[j];
       if(!lb.lit&&dist2d(lb.x,lb.y,e.x,e.y)<4){v*=0.65;break;}
     }
+    v*=wxVisMul(); // a lightning flash shows you from farther away
     return v;
   }
   function canSeePlayer(e){
@@ -1742,6 +1835,7 @@
     return hasLOS(e.x,e.y,e.z+e.def.h*0.85,player.x,player.y,player.z+0.7);
   }
   function hearsPlayer(e,dt){
+    if(wxMuffled())return false; // thunder, or loud water (quietZones), swallows footsteps
     if(player.cling)return false; // a slow wall-hug makes no sound
     var hspd=Math.sqrt(player.vx*player.vx+player.vy*player.vy);
     if(hspd<0.4||!player.grounded)return false;
@@ -2182,6 +2276,7 @@
     staticCount=staticVerts.length/11;
     gl.bindBuffer(gl.ARRAY_BUFFER,staticBuf);
     gl.bufferData(gl.ARRAY_BUFFER,staticVerts,gl.STATIC_DRAW);
+    wxBakeRoof();
   }
   function clearZone(){
     solids.length=0;staticMesh.length=0;
@@ -3237,7 +3332,7 @@
   }
   function renderScene(){
     // third-person camera: orbit behind, clipped against world
-    var shx=(Math.random()-0.5)*screenShake*0.014,shy=(Math.random()-0.5)*screenShake*0.014;
+    var shx=(Math.random()-0.5)*screenShake*0.014*FX_SHAKE,shy=(Math.random()-0.5)*screenShake*0.014*FX_SHAKE;
     var lookX=player.x,lookY=player.y,lookZ=player.z+(aimMode?1.45:1.3);
     if(player.cling){
       var ptx=-player.clingNy,pty=player.clingNx;
@@ -3298,7 +3393,8 @@
       gl.vertexAttribPointer(locS.aPos,2,gl.FLOAT,false,8,0);
       gl.uniformMatrix4fv(locS.uInvVP,false,new Float32Array(inv));
       gl.uniform3f(locS.uSunDir,MOON_DIR[0],MOON_DIR[1],MOON_DIR[2]);
-      gl.uniform1f(locS.uTime,_time);
+      gl.uniform1f(locS.uTime,wxShaderTime());
+      wxSkyUniforms();
       gl.drawArrays(gl.TRIANGLES,0,6);
       gl.disableVertexAttribArray(locS.aPos);
       gl.depthMask(true);
@@ -3330,7 +3426,8 @@
     gl.uniform4fv(locW.uLCol,_lcol);
     gl.uniformMatrix4fv(locW.uLVP,false,_lvpBias?new Float32Array(_lvpBias):_matIdent);
     gl.uniform1f(locW.uShadowOn,_lvpBias?1:0);
-    gl.uniform1f(locW.uTime,_time);
+    gl.uniform1f(locW.uTime,wxShaderTime());
+    wxWorldUniforms();
     gl.activeTexture(gl.TEXTURE2);
     if(shadowTex)gl.bindTexture(gl.TEXTURE_2D,shadowTex);
     gl.uniform1i(locW.uShadowTex,2);
@@ -3349,6 +3446,7 @@
     gl.uniformMatrix4fv(locB.uVP,false,new Float32Array(_vp));
     gl.uniform3f(locB.uCam,cam.x,cam.y,cam.z);
     gl.uniform3f(locB.uFogC,FOG_C[0],FOG_C[1],FOG_C[2]);
+    wxBlendUniforms();
     gl.enable(gl.BLEND);
     gl.depthMask(false);
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
@@ -3416,6 +3514,7 @@
       gl.vertexAttribPointer(locB.aCol,4,gl.FLOAT,false,28,12);
       gl.drawArrays(gl.TRIANGLES,0,blLen/7);
     }
+    drawRain();
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     postProcess();
@@ -3539,6 +3638,7 @@
       hud.fillStyle='rgba(160,170,200,0.6)';
       hud.fillText('shadow',W-10,22);
     }
+    drawWeatherHUD();
     // kaginawa aim stance: reticle + predicted hit point
     if(aimMode){
       hud.strokeStyle='rgba(232,210,160,0.9)';
@@ -3667,6 +3767,7 @@
 
   // ===== SOUND (Web Audio, 都節ペンタトニック) =====
   var audioCtx=null,masterGain=null,ambNodes=null;
+  var _sndBus=null; // while set, osc()/noise() play into it (the music bus)
   function ensureAudio(){
     if(audioCtx)return;
     try{
@@ -3688,7 +3789,7 @@
     o.frequency.setValueAtTime(f0,t0);
     if(f1!==f0)o.frequency.exponentialRampToValueAtTime(Math.max(1,f1),t0+dur);
     env(g,t0,0.005,peak,dur);
-    o.connect(g);g.connect(dest||masterGain);
+    o.connect(g);g.connect(dest||_sndBus||masterGain);
     o.start(t0);o.stop(t0+dur+0.02);
   }
   var _noiseBuf=null;
@@ -3705,7 +3806,7 @@
     var f=audioCtx.createBiquadFilter();f.type=type||'lowpass';f.frequency.value=fc;
     var g=audioCtx.createGain();
     env(g,t0,0.005,peak,dur);
-    n.connect(f);f.connect(g);g.connect(masterGain);
+    n.connect(f);f.connect(g);g.connect(_sndBus||masterGain);
     n.start(t0);n.stop(t0+dur+0.02);
   }
   // koto pluck: triangle pair with slight detune, fast decay
@@ -3761,6 +3862,8 @@
   }
 
   // ===== MUSIC (2 layers: stealth 84bpm / alert 132bpm) =====
+  // plays through the music bus (WEATHER ducks it under thunder); the stealth
+  // layer is sparse so the rain carries the quiet
   var musicOn=false,musStep=0,musNext=0,musicAlert=0;
   // 都節 on D: D, Eb, G, A, Bb
   var SC=[293.7,311.1,392.0,440.0,466.2];
@@ -3773,6 +3876,8 @@
     if(musNext<t-0.3)musNext=t+0.05;
     var alertMode=musicAlert>0;
     var spb=alertMode?(60/132/2):(60/84/2); // 8th notes
+    _sndBus=wxMusicBus();
+    try{
     while(musNext<t+0.15){
       var st=musStep%16;
       if(alertMode){
@@ -3783,17 +3888,480 @@
         koto(SC[[0,2,3,4,3,2,1,0][Math.floor(st/2)]],musNext,0.05);
         if(musicAlert<9000&&st===0)osc('sawtooth',73.4,73.4,musNext,spb*1.8,0.05);
       }else{
-        if(st===0||st===10)taiko(musNext,0.28);
-        // sparse descending koto, one note sometimes withheld
-        var seq=[0,-1,4,-1,3,-1,2,-1,1,-1,0,-1,-1,-1,2,-1];
+        if(st===0)taiko(musNext,0.24);
+        // four descending koto notes a bar, one sometimes withheld
+        var seq=[0,-1,-1,-1,4,-1,-1,-1,-1,-1,2,-1,-1,-1,1,-1];
         var ni=seq[st];
-        if(ni>=0&&Math.random()>0.18)koto(SC[ni]/2*((st%4===0)?1:2),musNext,0.06);
+        if(ni>=0&&Math.random()>0.25)koto(SC[ni]/2*((st%4===0)?1:2),musNext,0.055);
         if(st===8&&Math.random()<0.3)osc('sine',SC[2],SC[2]*0.985,musNext,spb*6,0.03); // shakuhachi-ish breath
       }
       musNext+=spb;
       musStep++;
     }
+    }finally{_sndBus=null;}
   }
+  // ===== WEATHER (rain, lightning, far castle, quality tiers) =====
+  // Rain streaks are one fixed vertex buffer that the vertex shader moves; a coarse
+  // roof-height grid, baked from the solids after each zone, keeps rain and wetness
+  // out from under roofs. A lightning flash (~0.2 s) lifts the sky and the open
+  // ground and lengthens enemy sight; the thunder that follows masks footsteps.
+  // Time comes from the frame clock and chance from Math.random (the harness seeds both).
+  var RAIN=0.8,WIND=0.25,WET=0.85,REFL=0.8,PUDDLE=0.35;
+  var BOLT_K=0.55,BOLT_MIN=9,BOLT_MAX=24;           // flash strength, seconds between strikes (random in range)
+  var THUNDER_DELAY=2.6,THUNDER_VOL=0.6;            // seconds of delay for the farthest strike, rumble volume
+  var THUNDER_MASK=2.5,LIGHTNING_VIS=1.6;           // footsteps unheard after thunder (s), sight x during a flash
+  var RAIN_VOL=0.08;                                // rain bed, relative to the master gain
+  var BLOOM_K=0.75,BLOOM_LO=0.62,BLOOM_HI=0.92,SKY_K=1;
+  var QUALITY='auto';
+  var WX_FLASH_T=0.22;                              // one flash lasts this long
+  var WX_TWRAP=40*PI;                               // shader clock wraps here; sin(2t), sin(1.6t) stay seamless
+  var WX_TIERS=[                                    // dropped one step after 2 s of heavy frames
+    {name:'low', shadow:256, span:20,rain:800, ripple:0,lights:4},
+    {name:'mid', shadow:512, span:26,rain:1500,ripple:1,lights:5},
+    {name:'high',shadow:1024,span:34,rain:2400,ripple:2,lights:6}
+  ];
+  var wxTierStart=isMobileKg?1:2,wxTier=wxTierStart,wxTierDirty=true,wxHeavyT=0,wxFrameEma=1/60;
+  var wx={t:0,next:6,flashT:-1,flashK:0,flashPow:0,flashAz:0,
+    pend:[],hist:[],maskT:0,strikes:0,indoor:false,nearEave:false,eaveT:0,dripT:0,stepPh:0,
+    off:[0,0,0],rip1:0,rip2:0.5,cloud:[0,0],tscale:1};
+  var RAIN_BOX=[18,18,12];
+
+  // --- rain streaks: 1px lines, transparent within 1.5u of the camera, cut under roofs ---
+  var VS_RAIN=
+    'attribute vec4 aSeed;\n'+                         // xyz: place in the box (0..1), w: 0 head / 1 tail
+    'uniform mat4 uVP;uniform vec3 uCamR;uniform vec3 uOff;uniform vec3 uBox;uniform vec4 uVel;\n'+
+    'uniform vec4 uLPos[6];uniform vec4 uLCol[6];uniform vec3 uFlashR;uniform vec2 uFogR;uniform float uRainA;\n'+
+    'varying vec3 vW;varying vec4 vC;\n'+
+    'void main(){\n'+
+    '  vec3 p=uCamR+mod(aSeed.xyz*uBox+uOff-uCamR,uBox)-uBox*0.5;\n'+
+    '  p-=normalize(uVel.xyz)*uVel.w*aSeed.w;\n'+
+    '  vW=p;gl_Position=uVP*vec4(p,1.0);\n'+
+    '  vec3 dc=p-uCamR;float d=length(dc);\n'+
+    '  float a=smoothstep(1.5,2.6,d)*(1.0-smoothstep(uBox.x*0.34,uBox.x*0.5,length(dc.xy)))*(1.0-smoothstep(uBox.z*0.32,uBox.z*0.5,abs(dc.z)));\n'+
+    '  a*=1.0-clamp((d-uFogR.x)*uFogR.y,0.0,1.0);\n'+
+    '  vec3 c=vec3(0.42,0.48,0.62)+uFlashR;\n'+
+    '  for(int i=0;i<6;i++){vec3 ld=uLPos[i].xyz-p;float k=max(0.0,1.0-length(ld)/max(uLPos[i].w*0.7,0.001));c+=uLCol[i].rgb*k*k*uLCol[i].a*1.8;}\n'+
+    '  vC=vec4(c,a*uRainA*mix(1.0,0.12,aSeed.w));\n'+
+    '}';
+  var FS_RAIN=
+    'precision mediump float;\n'+
+    'varying vec3 vW;varying vec4 vC;\n'+
+    GLSL_ROOF+
+    'void main(){if(vW.z<roofTop(vW.xy)-0.05)discard;gl_FragColor=vC;}';
+  var progRain=mkProgram(VS_RAIN,FS_RAIN);
+  var locRainSeed=gl.getAttribLocation(progRain,'aSeed');
+  var RAIN_MAXN=WX_TIERS[2].rain;
+  var rainBuf=gl.createBuffer();
+  (function(){
+    // a fixed scatter (not Math.random: the pattern is art, and the game's random sequence stays as it was)
+    function hr(i){var x=Math.sin(i*12.9898+78.233)*43758.5453;return x-Math.floor(x);}
+    var a=new Float32Array(RAIN_MAXN*8);
+    for(var i=0;i<RAIN_MAXN;i++){
+      var x=hr(i*3+1),y=hr(i*3+2),z=hr(i*3+3),o=i*8;
+      a[o]=x;a[o+1]=y;a[o+2]=z;a[o+3]=0;a[o+4]=x;a[o+5]=y;a[o+6]=z;a[o+7]=1;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER,rainBuf);
+    gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);
+  })();
+  function _wxUL(prog,names){var o={};for(var i=0;i<names.length;i++)o[names[i]]=gl.getUniformLocation(prog,names[i]);return o;}
+  var wxLW=_wxUL(progWorld,['uFog','uShadowPx','uNL','uWet','uRip','uFlash','uSkyRef','uRoof','uRoofG','uRoofZ']);
+  var wxLS=_wxUL(progSky,['uSkyTop','uSkyHor','uSkyBot','uSkyW','uCloud','uCastle']);
+  var wxLB=_wxUL(progBlend,['uFog']);
+  var wxLBr=_wxUL(progBright,['uTh']),wxLF=_wxUL(progFinal,['uBloomK']);
+  var wxLR=_wxUL(progRain,['uVP','uCamR','uOff','uBox','uVel','uLPos','uLCol','uFlashR','uFogR','uRainA','uRoof','uRoofG','uRoofZ']);
+
+  // --- roof-height grid: topmost solid over each cell (texture unit 3) ---
+  var ROOF_N=256,roofGrid=new Uint8Array(ROOF_N*ROOF_N);
+  var roofInfo={x0:0,y0:0,sx:1,sy:1,zLo:0,zStep:0.1,cells:0};
+  var roofTex=gl.createTexture();
+  gl.activeTexture(gl.TEXTURE3);
+  gl.bindTexture(gl.TEXTURE_2D,roofTex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,ROOF_N,ROOF_N,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,roofGrid);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.activeTexture(gl.TEXTURE0);
+  // called at the end of bakeStatic(): works for any zone, reads only `solids`
+  function wxBakeRoof(){
+    var N=ROOF_N,g=roofGrid,i,j,k;
+    for(i=0;i<g.length;i++)g[i]=0;
+    var x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,zLo=1e9,zHi=-1e9;
+    for(k=0;k<solids.length;k++){
+      var s=solids[k];
+      if(s.x-s.w/2<x0)x0=s.x-s.w/2;if(s.x+s.w/2>x1)x1=s.x+s.w/2;
+      if(s.y-s.d/2<y0)y0=s.y-s.d/2;if(s.y+s.d/2>y1)y1=s.y+s.d/2;
+      if(s.top<zLo)zLo=s.top;if(s.top>zHi)zHi=s.top;
+    }
+    if(!solids.length){x0=-1;x1=1;y0=-1;y1=1;zLo=0;zHi=1;}
+    x0-=1;y0-=1;x1+=1;y1+=1;zLo-=1;zHi+=1;
+    var sx=Math.max(0.25,(x1-x0)/N),sy=Math.max(0.25,(y1-y0)/N),zStep=Math.max(0.02,(zHi-zLo)/254);
+    roofInfo.x0=x0;roofInfo.y0=y0;roofInfo.sx=sx;roofInfo.sy=sy;roofInfo.zLo=zLo;roofInfo.zStep=zStep;
+    for(k=0;k<solids.length;k++){
+      var q=solids[k];
+      var i0=Math.max(0,Math.ceil((q.x-q.w/2-x0)/sx-0.5)),i1=Math.min(N-1,Math.floor((q.x+q.w/2-x0)/sx-0.5));
+      var j0=Math.max(0,Math.ceil((q.y-q.d/2-y0)/sy-0.5)),j1=Math.min(N-1,Math.floor((q.y+q.d/2-y0)/sy-0.5));
+      if(i0>i1||j0>j1)continue; // thinner than a cell (posts, fences): rain passes
+      var b=Math.max(1,Math.min(255,1+Math.round((q.top-zLo)/zStep)));
+      for(j=j0;j<=j1;j++){var row=j*N;for(i=i0;i<=i1;i++)if(g[row+i]<b)g[row+i]=b;}
+    }
+    var c=0;for(i=0;i<g.length;i++)if(g[i])c++;
+    roofInfo.cells=c;
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D,roofTex);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,N,N,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,g);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+  function wxRoofAt(x,y){
+    var i=Math.floor((x-roofInfo.x0)/roofInfo.sx),j=Math.floor((y-roofInfo.y0)/roofInfo.sy);
+    if(i<0||j<0||i>=ROOF_N||j>=ROOF_N)return -999;
+    var b=roofGrid[j*ROOF_N+i];
+    return b?roofInfo.zLo+(b-1)*roofInfo.zStep:-999;
+  }
+  function wxRoofUniforms(L){
+    gl.uniform1i(L.uRoof,3);
+    gl.uniform4f(L.uRoofG,roofInfo.x0,roofInfo.y0,1/(roofInfo.sx*ROOF_N),1/(roofInfo.sy*ROOF_N));
+    gl.uniform2f(L.uRoofZ,roofInfo.zLo,roofInfo.zStep);
+  }
+
+  // --- perception hooks (read by visionRange / hearsPlayer) ---
+  function wxInQuiet(){
+    for(var i=0;i<quietZones.length;i++){var q=quietZones[i];if(dist2d(q.x,q.y,player.x,player.y)<q.r)return true;}
+    return false;
+  }
+  function wxMuffled(){return wx.maskT>0||wxInQuiet();}
+  function wxVisMul(){
+    if(wx.flashT<0||LIGHTNING_VIS<=1)return 1;
+    return wx.indoor?1+(LIGHTNING_VIS-1)*0.35:LIGHTNING_VIS; // a roof overhead hides you from most of it
+  }
+
+  // --- lightning ---
+  function wxStrike(){
+    var h=wx.hist;
+    while(h.length&&h[0]<=wx.t-1)h.shift();
+    if(h.length>=3)return false; // never more than three flashes in a second
+    h.push(wx.t);
+    var d=0.15+Math.random()*0.85; // 0 near .. 1 far: delay, loudness, crack
+    wx.flashT=0;wx.flashPow=BOLT_K*(1.15-0.55*d);wx.flashAz=Math.random()*TAU-PI;
+    var delay=0.25+THUNDER_DELAY*d;
+    wx.pend.push({at:wx.t+delay,d:d});
+    wx.strikes++;
+    return{dist:+d.toFixed(2),thunderIn:+delay.toFixed(2)};
+  }
+  function wxFlashEnv(t){ // quick rise, a shimmer that never drops dark, then the fade
+    if(t<0||t>WX_FLASH_T)return 0;
+    var r=Math.min(1,t/0.025),f=1-clamp((t-0.07)/(WX_FLASH_T-0.07),0,1);
+    return r*f*f*(0.86+0.14*Math.sin(t*75));
+  }
+  function wxCastleRise(){var k=clamp((cam.z-10)/2.5,0,1);return k*k*(3-2*k);}
+  function wxRainVel(){return[WIND*5,WIND*1.2,-13];}
+  function wxShaderTime(){return _time%WX_TWRAP;}
+  var _wxRainSky=[[0.035,0.042,0.075],[0.085,0.10,0.17],[0.05,0.055,0.10]];
+  function wxSkyCol(i){
+    var b=i===0?SKY_TOP:(i===1?SKY_HOR:SKY_BOT),r=_wxRainSky[i],k=RAIN*0.55;
+    return[(b[0]+(r[0]-b[0])*k)*SKY_K,(b[1]+(r[1]-b[1])*k)*SKY_K,(b[2]+(r[2]-b[2])*k)*SKY_K];
+  }
+  function wxFogCol(){
+    var k=RAIN*0.45,fk=wx.flashK;
+    return[(FOG_C[0]+(0.06-FOG_C[0])*k)*SKY_K+fk*0.16,(FOG_C[1]+(0.07-FOG_C[1])*k)*SKY_K+fk*0.18,(FOG_C[2]+(0.11-FOG_C[2])*k)*SKY_K+fk*0.25];
+  }
+
+  // --- per-frame update (one call from the game loop) ---
+  function updateWeather(rawDt,dt){
+    wxFrameEma+=(rawDt-wxFrameEma)*Math.min(1,rawDt*5);
+    if(QUALITY==='auto'&&wxTier>0){
+      if(wxFrameEma>0.0205){wxHeavyT+=rawDt;if(wxHeavyT>=2){wxTier--;wxHeavyT=0;wxTierDirty=true;}}
+      else wxHeavyT=Math.max(0,wxHeavyT-rawDt);
+    }
+    if(wxTierDirty)wxApplyTier();
+    var wdt=(gameState==='playing'&&_ovActive==='pause')?0:dt;
+    wx.t+=wdt;
+    // rain moves on the game clock: hit-stop and the hook's aim slow it too
+    var v=wxRainVel();
+    for(var k=0;k<3;k++){wx.off[k]=(wx.off[k]+v[k]*dt)%RAIN_BOX[k];if(wx.off[k]<0)wx.off[k]+=RAIN_BOX[k];}
+    wx.tscale=rawDt>0?dt/rawDt:1;
+    wx.rip1=(wx.rip1+dt*1.15)%1;wx.rip2=(wx.rip2+dt*0.9)%1;
+    wx.cloud[0]=(wx.cloud[0]+rawDt*(0.009+0.02*RAIN+0.01*WIND))%256;
+    wx.cloud[1]=(wx.cloud[1]+rawDt*0.004)%256;
+    // lightning, then its thunder
+    if(RAIN>0.05&&wx.t>=wx.next){
+      wxStrike();
+      wx.next=wx.t+Math.max(0.4,BOLT_MIN)+Math.random()*Math.max(0,BOLT_MAX-BOLT_MIN);
+    }
+    if(wx.flashT>=0){wx.flashT+=wdt;if(wx.flashT>WX_FLASH_T)wx.flashT=-1;}
+    wx.flashK=wx.flashT>=0?wxFlashEnv(wx.flashT)*wx.flashPow:0;
+    for(var i=wx.pend.length-1;i>=0;i--){
+      if(wx.t>=wx.pend[i].at){wx.maskT=Math.max(wx.maskT,THUNDER_MASK);wxThunder(wx.pend[i].d);wx.pend.splice(i,1);}
+    }
+    if(wx.maskT>0)wx.maskT=Math.max(0,wx.maskT-wdt);
+    // where the player stands: under a roof? by dripping eaves?
+    wx.indoor=wxRoofAt(player.x,player.y)>player.z+1.3;
+    wx.eaveT-=rawDt;
+    if(wx.eaveT<=0){
+      wx.eaveT=0.25;wx.nearEave=false;
+      if(!wx.indoor)for(var a=0;a<8&&!wx.nearEave;a++){
+        if(wxRoofAt(player.x+Math.cos(a*PI/4)*1.4,player.y+Math.sin(a*PI/4)*1.4)>player.z+1.6)wx.nearEave=true;
+      }
+    }
+    wxAudioUpdate(rawDt);
+  }
+  function wxApplyTier(){
+    wxTierDirty=false;
+    var T=WX_TIERS[wxTier];
+    SHADOW_SPAN=T.span;
+    if(shadowOn&&SHADOW_RES!==T.shadow){
+      SHADOW_RES=T.shadow;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D,shadowTex);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT,SHADOW_RES,SHADOW_RES,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
+      gl.bindTexture(gl.TEXTURE_2D,shadowColor);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,SHADOW_RES,SHADOW_RES,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+      gl.bindTexture(gl.TEXTURE_2D,null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFBO);
+      if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)shadowOn=false;
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    }
+  }
+
+  // --- uniforms for the existing passes (one call each from renderScene / postProcess) ---
+  function wxWorldUniforms(){
+    var L=wxLW,T=WX_TIERS[wxTier],fk=wx.flashK,mk=1-0.22*RAIN,hor=wxSkyCol(1),fc=wxFogCol();
+    gl.uniform3f(locW.uSunCol,MOON_COL[0]*mk,MOON_COL[1]*mk,MOON_COL[2]*mk); // the moon behind rain clouds
+    gl.uniform3f(locW.uFogC,fc[0],fc[1],fc[2]);
+    gl.uniform2f(L.uFog,FOG_START,1/Math.max(0.5,FOG_END-FOG_START));
+    gl.uniform1f(L.uShadowPx,1.5/SHADOW_RES);
+    gl.uniform1i(L.uNL,T.lights);
+    gl.uniform4f(L.uWet,WET*Math.min(1,RAIN*3.3),PUDDLE,REFL,T.ripple);
+    gl.uniform4f(L.uRip,wx.rip1,wx.rip2,Math.min(1,RAIN),0);
+    gl.uniform3f(L.uFlash,fk*0.95,fk*1.0,fk*1.25);
+    gl.uniform3f(L.uSkyRef,hor[0]*0.9+fk*0.45,hor[1]*0.9+fk*0.50,hor[2]*0.9+fk*0.66);
+    gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,roofTex);gl.activeTexture(gl.TEXTURE0);
+    wxRoofUniforms(L);
+  }
+  function wxSkyUniforms(){
+    var L=wxLS,t=wxSkyCol(0),h=wxSkyCol(1),b=wxSkyCol(2);
+    gl.uniform3f(L.uSkyTop,t[0],t[1],t[2]);
+    gl.uniform3f(L.uSkyHor,h[0],h[1],h[2]);
+    gl.uniform3f(L.uSkyBot,b[0],b[1],b[2]);
+    gl.uniform4f(L.uSkyW,Math.min(1,RAIN),wx.flashK,wx.flashAz,0);
+    gl.uniform2f(L.uCloud,wx.cloud[0],wx.cloud[1]);
+    gl.uniform2f(L.uCastle,skyCastle?1:0,wxCastleRise());
+  }
+  function wxBlendUniforms(){
+    var fc=wxFogCol();
+    gl.uniform3f(locB.uFogC,fc[0],fc[1],fc[2]);
+    gl.uniform2f(wxLB.uFog,FOG_START,1/Math.max(0.5,FOG_END-FOG_START));
+  }
+  function wxBloomUniforms(prog){
+    var fk=wx.flashK; // a flash raises the threshold so the lit scene doesn't bloom white
+    if(prog===progBright){var lo=BLOOM_LO+fk*0.30;gl.uniform2f(wxLBr.uTh,lo,Math.max(lo+0.02,BLOOM_HI+fk*0.26));}
+    else gl.uniform1f(wxLF.uBloomK,BLOOM_K);
+  }
+  // additive 1px streaks, after the other blended passes (depth test on, no depth write)
+  function drawRain(){
+    var n=Math.min(RAIN_MAXN,Math.round(WX_TIERS[wxTier].rain*Math.min(1,RAIN)));
+    if(n<1)return;
+    var L=wxLR,v=wxRainVel(),fk=wx.flashK;
+    gl.useProgram(progRain);
+    gl.uniformMatrix4fv(L.uVP,false,new Float32Array(_vp));
+    gl.uniform3f(L.uCamR,cam.x,cam.y,cam.z);
+    gl.uniform3f(L.uOff,wx.off[0],wx.off[1],wx.off[2]);
+    gl.uniform3f(L.uBox,RAIN_BOX[0],RAIN_BOX[1],RAIN_BOX[2]);
+    gl.uniform4f(L.uVel,v[0],v[1],v[2],Math.max(0.08,0.62*wx.tscale));
+    gl.uniform4fv(L.uLPos,_lpos);gl.uniform4fv(L.uLCol,_lcol);
+    gl.uniform3f(L.uFlashR,fk*0.6,fk*0.65,fk*0.85);
+    gl.uniform2f(L.uFogR,FOG_START,1/Math.max(0.5,FOG_END-FOG_START));
+    gl.uniform1f(L.uRainA,0.16+0.22*Math.min(1,RAIN));
+    wxRoofUniforms(L);
+    gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
+    gl.bindBuffer(gl.ARRAY_BUFFER,rainBuf);
+    gl.enableVertexAttribArray(locRainSeed);
+    gl.vertexAttribPointer(locRainSeed,4,gl.FLOAT,false,16,0);
+    gl.drawArrays(gl.LINES,0,n*2);
+    gl.disableVertexAttribArray(locRainSeed);
+  }
+
+  // --- HUD marks: footsteps muffled / exposed by a flash (one call from renderHUD) ---
+  function drawWeatherHUD(){
+    var mu=wx.maskT>0?Math.min(1,wx.maskT/Math.max(0.3,THUNDER_MASK)*1.6):(wxInQuiet()?1:0);
+    var y=32,x;
+    hud.textAlign='right';hud.textBaseline='middle';hud.font='6px monospace';hud.lineWidth=1;
+    if(mu>0){
+      hud.fillStyle=hud.strokeStyle='rgba(150,185,235,'+(0.2+0.45*mu)+')';
+      hud.fillText('muffled',W-10,y);
+      x=W-10-hud.measureText('muffled').width-9; // a crossed-out sound wave
+      hud.beginPath();hud.moveTo(x,y);hud.quadraticCurveTo(x+1.5,y-2.5,x+3,y);hud.quadraticCurveTo(x+4.5,y+2.5,x+6,y);
+      hud.moveTo(x+0.5,y+2.5);hud.lineTo(x+5.5,y-2.5);hud.stroke();
+      y+=9;
+    }
+    if(wxVisMul()>1.001){
+      hud.fillStyle=hud.strokeStyle='rgba(240,205,120,0.75)';
+      hud.fillText('exposed',W-10,y);
+      x=W-10-hud.measureText('exposed').width-6; // an open eye
+      hud.beginPath();hud.ellipse(x,y,3,1.8,0,0,TAU);hud.stroke();
+      hud.fillRect(x-0.8,y-0.8,1.6,1.6);
+    }
+  }
+
+  // --- sound: rain bed (low wash + high grains), wet steps, eave drips, thunder ---
+  var wxA=null,_musBus=null,_wxRainBufs=null;
+  function wxMusicBus(){
+    if(!audioCtx)return null;
+    if(!_musBus){_musBus=audioCtx.createGain();_musBus.gain.value=1;_musBus.connect(masterGain);}
+    return _musBus;
+  }
+  function wxLoopBuffer(sec,fill){ // a loop with its seam crossfaded so it never clicks
+    var sr=audioCtx.sampleRate,L=Math.floor(sr*sec),F=Math.floor(sr*0.05),a=new Float32Array(L+F);
+    fill(a);
+    var buf=audioCtx.createBuffer(1,L,sr),c=buf.getChannelData(0);
+    for(var i=0;i<L;i++)c[i]=i<F?a[i]*(i/F)+a[L+i]*(1-i/F):a[i];
+    return buf;
+  }
+  function wxRainBuffers(){
+    if(_wxRainBufs)return _wxRainBufs;
+    var sr=audioCtx.sampleRate;
+    var lo=wxLoopBuffer(2.3,function(a){var b=0;for(var i=0;i<a.length;i++){b=(b+0.02*(Math.random()*2-1))/1.02;a[i]=b*3.5;}});
+    var hi=wxLoopBuffer(1.7,function(a){
+      var i;for(i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*0.05;
+      for(var n=Math.floor(a.length/sr*520);n>0;n--){ // ~520 drops a second
+        var p=Math.floor(Math.random()*a.length),len=40+Math.floor(Math.random()*160),amp=0.15+Math.random()*0.55;
+        for(var k=0;k<len&&p+k<a.length;k++)a[p+k]+=amp*(Math.random()*2-1)*Math.exp(-k/len*5);
+      }
+    });
+    _wxRainBufs={lo:lo,hi:hi};
+    return _wxRainBufs;
+  }
+  function wxAudioStart(){
+    try{
+      var t=audioCtx.currentTime,B=wxRainBuffers();
+      var bus=audioCtx.createGain();bus.gain.setValueAtTime(0.0001,t);bus.gain.setTargetAtTime(1,t,0.6);bus.connect(masterGain);
+      var lo=audioCtx.createBufferSource();lo.buffer=B.lo;lo.loop=true;
+      var loF=audioCtx.createBiquadFilter();loF.type='lowpass';loF.frequency.value=520;
+      var loG=audioCtx.createGain();loG.gain.value=0;
+      lo.connect(loF);loF.connect(loG);loG.connect(bus);
+      var hi=audioCtx.createBufferSource();hi.buffer=B.hi;hi.loop=true;
+      var hiF=audioCtx.createBiquadFilter();hiF.type='highpass';hiF.frequency.value=2600;
+      var hiG=audioCtx.createGain();hiG.gain.value=0;
+      hi.connect(hiF);hiF.connect(hiG);hiG.connect(bus);
+      lo.start(t);hi.start(t);
+      wxA={bus:bus,lo:lo,loF:loF,loG:loG,hi:hi,hiG:hiG,lv:-1,hv:-1,fc:-1};
+    }catch(e){wxA=null;}
+  }
+  // everything that keeps sounding goes through here: window closed or minimized,
+  // the desktop sound switch off, the page hidden
+  function wxAudioStop(){
+    if(!wxA)return;
+    var a=wxA;wxA=null;
+    try{
+      var t=audioCtx.currentTime;
+      a.bus.gain.cancelScheduledValues(t);a.bus.gain.setValueAtTime(a.bus.gain.value,t);
+      a.bus.gain.linearRampToValueAtTime(0,t+0.08);
+      a.lo.onended=function(){try{a.bus.disconnect();}catch(e){}};
+      a.lo.stop(t+0.1);a.hi.stop(t+0.1);
+    }catch(e){}
+    if(_musBus){try{var t2=audioCtx.currentTime;_musBus.gain.cancelScheduledValues(t2);_musBus.gain.setValueAtTime(1,t2);}catch(e){}}
+  }
+  if(_wk)new MutationObserver(function(){if(!isKgOpen())wxAudioStop();}).observe(_wk,{attributes:true,attributeFilter:['class']});
+  document.addEventListener('visibilitychange',function(){if(document.hidden)wxAudioStop();});
+  function wxAudioUpdate(rawDt){
+    var want=!!(audioCtx&&window._tinyDesktopSound&&!document.hidden&&RAIN>0.01);
+    if(!want){if(wxA)wxAudioStop();return;}
+    if(!wxA)wxAudioStart();
+    if(!wxA)return;
+    var a=wxA,t=audioCtx.currentTime;
+    // indoors only the low wash comes through the roof
+    var lv=RAIN_VOL*Math.min(1,RAIN*1.25)*(wx.indoor?0.7:1),hv=wx.indoor?0:RAIN_VOL*0.6*Math.min(1,RAIN),fc=wx.indoor?240:520;
+    try{
+      if(Math.abs(lv-a.lv)>0.0005){a.loG.gain.setTargetAtTime(lv,t,0.35);a.lv=lv;}
+      if(Math.abs(hv-a.hv)>0.0005){a.hiG.gain.setTargetAtTime(hv,t,0.35);a.hv=hv;}
+      if(fc!==a.fc){a.loF.frequency.setTargetAtTime(fc,t,0.3);a.fc=fc;}
+      if(gameState==='playing'&&player.grounded&&!player.cling){ // one step per foot fall
+        var ph=Math.floor(player.runPhase/PI);
+        if(ph!==wx.stepPh){
+          wx.stepPh=ph;
+          if(Math.sqrt(player.vx*player.vx+player.vy*player.vy)>0.6)wxStep(keys.sneak?0.35:(player.dashT>0?1.2:0.75),!wx.indoor);
+        }
+      }
+      wx.dripT-=rawDt;
+      if(wx.dripT<=0){wx.dripT=0.14+Math.random()*0.55;if(wx.nearEave&&RAIN>0.2)wxDrip();}
+    }catch(e){}
+  }
+  function wxNoise(dest,t0,dur,peak,fc,type,att){
+    if(peak<0.0002)return;
+    var n=audioCtx.createBufferSource();n.buffer=noiseBuffer();n.loop=true;
+    var f=audioCtx.createBiquadFilter();f.type=type||'lowpass';f.frequency.value=fc;
+    var g=audioCtx.createGain();
+    env(g,t0,att||0.005,peak,dur);
+    n.connect(f);f.connect(g);g.connect(dest);
+    n.start(t0,Math.random()*0.4);n.stop(t0+dur+0.02);
+  }
+  function wxStep(k,wet){
+    var d=wxA.bus,t=audioCtx.currentTime;
+    if(wet){wxNoise(d,t,0.07,0.045*k,1500+Math.random()*900,'bandpass');wxNoise(d,t+0.008,0.05,0.03*k,420);}
+    else wxNoise(d,t,0.05,0.03*k,380);
+  }
+  function wxDrip(){
+    var d=wxA.bus,t=audioCtx.currentTime,f=900+Math.random()*900;
+    osc('sine',f*1.6,f,t,0.045,0.018+Math.random()*0.012,d);
+    if(Math.random()<0.4)wxNoise(d,t+0.004,0.03,0.012,3000,'highpass');
+  }
+  function wxThunder(d){ // d: 0 near .. 1 far — near cracks, far only rolls
+    if(!wxA||THUNDER_VOL<0.01)return;
+    try{
+      var bus=wxA.bus,t=audioCtx.currentTime,k=THUNDER_VOL,dur=2+2*d,fc=230-120*d;
+      if(d<0.6){
+        var c=(0.6-d)/0.6;
+        wxNoise(bus,t,0.09,0.22*k*c,3400,'highpass');
+        wxNoise(bus,t+0.015,0.45,0.15*k*c,1300,'bandpass',0.01);
+      }
+      osc('sine',58,36,t+0.02,1.1,Math.max(0.001,0.12*k*(1-0.6*d)),bus);
+      for(var i=0;i<5;i++){
+        var st=t+0.06+i*dur*0.12+Math.random()*0.1,len=dur*(0.35+Math.random()*0.25);
+        wxNoise(bus,st,len,(0.15-0.05*d)*k*(i===0?1:0.5+Math.random()*0.45),fc*(0.75+Math.random()*0.5),'lowpass',len*0.3);
+      }
+      var mb=_musBus; // the music steps back while the thunder rolls
+      if(mb){mb.gain.cancelScheduledValues(t);mb.gain.setValueAtTime(mb.gain.value,t);mb.gain.setTargetAtTime(0.35,t,0.12);mb.gain.setTargetAtTime(1,t+dur*0.75,0.7);}
+    }catch(e){}
+  }
+
+  // --- test hook pieces (attached to _kage3Test in TEST HOOK) ---
+  function wxState(set){
+    if(set&&set.castle!==undefined)skyCastle=set.castle?1:0; // test only; the next zone resets it
+    if(set&&set.rain!==undefined)RAIN=clamp(+set.rain||0,0,1);     // test only (the knob is RAIN)
+    var T=WX_TIERS[wxTier];
+    return{rain:RAIN,wind:WIND,wet:WET,t:+wx.t.toFixed(2),quality:QUALITY,tier:T.name,
+      streaks:Math.min(RAIN_MAXN,Math.round(T.rain*Math.min(1,RAIN))),shadowRes:shadowOn?SHADOW_RES:0,lights:T.lights,ripples:T.ripple,
+      flash:+wx.flashK.toFixed(3),flashing:wx.flashT>=0,visMul:wxVisMul(),muffled:wxMuffled(),maskT:+wx.maskT.toFixed(2),
+      thunderPending:wx.pend.length,nextStrikeIn:+(wx.next-wx.t).toFixed(2),strikes:wx.strikes,
+      indoor:wx.indoor,nearEave:wx.nearEave,audio:!!wxA,castle:skyCastle,castleRise:+wxCastleRise().toFixed(2),
+      roof:{cells:roofInfo.cells,cell:[+roofInfo.sx.toFixed(2),+roofInfo.sy.toFixed(2)],here:+wxRoofAt(player.x,player.y).toFixed(2)}};
+  }
+
+  // --- director knobs (index.html?dev) ---
+  if(window._td&&window._td.tune)window._td.tune('kage3-rain',{
+    RAIN:[RAIN,0,1],WIND:[WIND,-1.5,1.5],WET:[WET,0,1],REFL:[REFL,0,2],PUDDLE:[PUDDLE,0,1],
+    BOLT_K:[BOLT_K,0,1.5],BOLT_MIN:[BOLT_MIN,0.4,60],BOLT_MAX:[BOLT_MAX,1,120],
+    THUNDER_DELAY:[THUNDER_DELAY,0,6],THUNDER_VOL:[THUNDER_VOL,0,1.5],RAIN_VOL:[RAIN_VOL,0,0.3,0.005],
+    THUNDER_MASK:[THUNDER_MASK,0,8],LIGHTNING_VIS:[LIGHTNING_VIS,1,3],
+    BLOOM_K:[BLOOM_K,0,2],BLOOM_LO:[BLOOM_LO,0.2,1.2],BLOOM_HI:[BLOOM_HI,0.3,1.6],
+    FOG_START:[FOG_START,2,60],FOG_END:[FOG_END,10,130],SKY_K:[SKY_K,0.3,2.5],
+    QUALITY:[QUALITY,['auto','high','mid','low']],
+    HITSTOP:[FX_HITSTOP,0,3],SHAKE:[FX_SHAKE,0,3]
+  },function(t){
+    RAIN=t.RAIN;WIND=t.WIND;WET=t.WET;REFL=t.REFL;PUDDLE=t.PUDDLE;
+    BOLT_K=t.BOLT_K;BOLT_MIN=t.BOLT_MIN;BOLT_MAX=t.BOLT_MAX;
+    THUNDER_DELAY=t.THUNDER_DELAY;THUNDER_VOL=t.THUNDER_VOL;RAIN_VOL=t.RAIN_VOL;
+    THUNDER_MASK=t.THUNDER_MASK;LIGHTNING_VIS=t.LIGHTNING_VIS;
+    BLOOM_K=t.BLOOM_K;BLOOM_LO=t.BLOOM_LO;BLOOM_HI=t.BLOOM_HI;
+    FOG_START=t.FOG_START;FOG_END=Math.max(t.FOG_END,t.FOG_START+1);SKY_K=t.SKY_K;
+    FX_HITSTOP=t.HITSTOP;FX_SHAKE=t.SHAKE;
+    if(t.QUALITY!==QUALITY){
+      QUALITY=t.QUALITY;
+      wxTier=QUALITY==='auto'?wxTierStart:(QUALITY==='high'?2:(QUALITY==='mid'?1:0));
+      wxHeavyT=0;wxTierDirty=true;
+    }
+  });
+
   // ===== ACTIONS =====
   // camera-relative unit vector for a direction key
   function dirVecFor(dir){
@@ -4217,6 +4785,7 @@
     var lbWant=(gameState==='playing'&&(zoneAnnounceT>0||bossIntroT>0||aimMode))?1:0;
     letterboxT+=(lbWant-letterboxT)*Math.min(1,6*rawDt);
 
+    updateWeather(rawDt,dt);
     scheduleMusic();
     renderScene();
     renderHUD();
@@ -4249,6 +4818,7 @@
     ai:function(v){aiMode=!!v;if(aiMode){aiInit();debugMode=true;}else{keys.w=keys.a=keys.s=keys.d=keys.sp=false;mouseDown=false;}},
     hurtBoss:function(n){for(var i=0;i<enemies.length;i++)if(enemies[i].def.boss){enemies[i].hp-=n;if(enemies[i].hp<=0)killEnemy(enemies[i],false);}}
   };
+  window._kage3Test.strike=wxStrike;window._kage3Test.weather=wxState; // WEATHER
 
   // ===== INIT =====
   buildZone1();        // backdrop for the title screen
