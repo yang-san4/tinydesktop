@@ -1418,10 +1418,12 @@
   function stealthTarget(){
     for(var i=0;i<enemies.length;i++){
       var e=enemies[i];
-      if(e.dead||e.alerted||e.def.noStealth)continue;
+      var stun=e.stunT>0&&!e.pull;
+      if(e.dead||e.pull||(e.alerted&&!stun)||e.def.noStealth)continue;
       var d=dist2d(e.x,e.y,player.x,player.y);
       if(d>1.6)continue;
       if(Math.abs(e.z-player.z)>1.2)continue;
+      if(stun)return e; // reeling from the hook: any side will do
       // behind: player within ±120° of enemy's back
       var toP=Math.atan2(player.x-e.x,player.y-e.y);
       var back=e.facing+PI;
@@ -1433,10 +1435,15 @@
   }
   function doStealthKill(e){
     hitStopFor(0.25);
-    // snap behind target
-    player.x=e.x-Math.sin(e.facing)*0.6;
-    player.y=e.y-Math.cos(e.facing)*0.6;
-    player.facing=e.facing;
+    if(e.stunT>0){
+      // stunned: strike where he lies (no snap — a roof edge may be behind him)
+      player.facing=Math.atan2(e.x-player.x,e.y-player.y);
+    }else{
+      // snap behind target
+      player.x=e.x-Math.sin(e.facing)*0.6;
+      player.y=e.y-Math.cos(e.facing)*0.6;
+      player.facing=e.facing;
+    }
     stealthKills++;
     sekkenFlash=0.35; // ink-dark flash with single white slash line
     killEnemy(e,true);
@@ -1463,10 +1470,25 @@
       var da=ang-fa;while(da>PI)da-=TAU;while(da<-PI)da+=TAU;
       if(Math.abs(da)<bd){bd=Math.abs(da);best=e;}
     }
+    // lit lanterns near the reticle draw the throw too (a thumb cannot aim at one)
+    var bestLa=null;
+    for(var ln=0;ln<lanterns.length;ln++){
+      var la=lanterns[ln];if(!la.lit)continue;
+      var lx=la.x-player.x,ly=la.y-player.y,lz=la.z-(player.z+1.0);
+      var lh=Math.sqrt(lx*lx+ly*ly);
+      if(lh<0.4||lh*lh+lz*lz>19*19)continue;
+      var lda=Math.atan2(lx,ly)-fa;while(lda>PI)lda-=TAU;while(lda<-PI)lda+=TAU;
+      var ldp=Math.atan2(lz,lh)-fp;
+      var lang=Math.sqrt(lda*lda+ldp*ldp*0.36);
+      if(lang<bd&&hasLOS(player.x,player.y,player.z+1.0,la.x,la.y,la.z)){bd=lang;bestLa=la;best=null;}
+    }
     var dx2,dy2,dz2;
     if(best){
       dx2=best.x-player.x;dy2=best.y-player.y;dz2=(best.z+best.def.h*0.6)-(player.z+1.0);
       var l=Math.sqrt(dx2*dx2+dy2*dy2+dz2*dz2);dx2/=l;dy2/=l;dz2/=l;
+    }else if(bestLa){
+      dx2=bestLa.x-player.x;dy2=bestLa.y-player.y;dz2=bestLa.z-(player.z+1.0);
+      var l2=Math.sqrt(dx2*dx2+dy2*dy2+dz2*dz2);dx2/=l2;dy2/=l2;dz2/=l2;
     }else{
       dx2=Math.sin(fa)*Math.cos(fp);dy2=Math.cos(fa)*Math.cos(fp);dz2=Math.sin(fp);
     }
@@ -1491,6 +1513,7 @@
         var la=lanterns[ln];
         if(la.lit&&dist3d(sh.x,sh.y,sh.z,la.x,la.y,la.z)<0.5){
           la.lit=false;
+          onSnuff(la); // a bearer will come back for it (RELIGHT)
           playSound('snuff');
           sparks(la.x,la.y,la.z,5,[1,0.6,0.3]);
           shurikens.splice(i,1);hit=true;break;
@@ -1517,6 +1540,7 @@
   // ===== KAGINAWA (grappling hook) =====
   var anchors=[]; // gold markers — now decorative route hints for the free-aim hook
   var grapCD=0;
+  var AIM_SLOW=0.45; // focus: the world runs at this speed while you aim
   function toggleAim(){
     if(gameState!=='playing'||player.cling)return;
     if(player.grappling){player.grappling=false;return;} // E mid-pull lets go
@@ -1538,6 +1562,7 @@
   }
   function fireGrapple(){
     if(!aimMode||gameState!=='playing'||grapCD>0)return;
+    if(tryHookPull())return; // an enemy under the reticle takes the rope (HOOK PULL)
     var hit=aimRay();
     if(hit){
       player.grappling=true;
@@ -1550,6 +1575,264 @@
     }else{
       playSound('grapfail');
     }
+  }
+
+  // ===== HOOK PULL (kaginawa on an enemy) =====
+  // The aim ray that meets an enemy before any wall, within HOOK_PULL_RNG, takes the rope.
+  // Variant a: he is dragged to your feet. Variant b: you fly to him.
+  // Either way he is stunned STUN_T s (blind, deaf, harmless) and a slash is a silent kill.
+  // Pulling a calm guard is no alert; friends who watch him go turn suspicious.
+  var HOOK_PULL_RNG=10,HOOK_PULL_SPD=14,STUN_T=4,HOOK_PULL_MODE='a';
+  var PULL_WITNESS_SUSP=0.6,WAKE_SUSP=0.85;
+  var pulls=0,stuns=0;
+  // the first enemy on the aim ray in front of terrain (the lord is ignored)
+  function hookTarget(){
+    var fa=cam.yaw,fp=cam.pitch;
+    var dx=Math.sin(fa)*Math.cos(fp),dy=Math.cos(fa)*Math.cos(fp),dz=Math.sin(fp);
+    var x=player.x,y=player.y,z=player.z+1.45;
+    for(var t=0.6;t<HOOK_PULL_RNG;t+=0.2){
+      var px=x+dx*t,py=y+dy*t,pz=z+dz*t,r=0.36+t*0.02;
+      for(var i=0;i<enemies.length;i++){
+        var e=enemies[i];
+        if(e.dead||e.def.boss||e.pull)continue;
+        if(Math.abs(px-e.x)<r&&Math.abs(py-e.y)<r&&pz>e.z&&pz<e.z+e.def.h+0.1)return{e:e,x:px,y:py,z:pz,dist:t};
+      }
+      if(pointInSolid(px,py,pz,0.04))return null;
+    }
+    return null;
+  }
+  function tryHookPull(){
+    if(!aimMode||gameState!=='playing'||grapCD>0)return false;
+    var h=hookTarget();
+    if(!h)return false;
+    var e=h.e;
+    aimMode=false;grapCD=1.2;
+    if(e.def.noPull){ // the head monk knocks the hook aside
+      sparks(h.x,h.y,h.z,8,[1,0.85,0.5]);
+      addFloat(e.x,e.y,e.z+e.def.h+0.4,'KIN!',[0.85,0.85,0.95],true);
+      playSound('grapfail');
+      screenShake=Math.max(screenShake,1.2);
+      if(!e.alerted){e.susp=Math.max(e.susp,PULL_WITNESS_SUSP);enemyGlance(e,player.x,player.y,1.6);}
+      return true;
+    }
+    pulls++;
+    pullWitness(e);
+    cancelJob(e);e.glanceT=0;e.atkPhase=0;
+    playSound('grapple');
+    if(HOOK_PULL_MODE==='b'){
+      // fly to him: the rope bites and leaves him reeling
+      stunEnemy(e);
+      player.grappling=true;
+      player.grapX=e.x;player.grapY=e.y;player.grapZ=e.z+1.0;player.grapTop=e.z;
+      player.grapLastD=999;player.grapStall=0;
+    }else{
+      e.pull={t:0,sx:e.x,sy:e.y,sz:e.z,dur:Math.max(0.25,dist3d(e.x,e.y,e.z,player.x,player.y,player.z)/HOOK_PULL_SPD)};
+    }
+    return true;
+  }
+  // variant a: reel him in along the rope, arcing over the eaves, to land at your feet
+  function updatePulled(e,dt){
+    var P=e.pull;
+    P.t+=dt;
+    var ax=P.sx-player.x,ay=P.sy-player.y,al=Math.sqrt(ax*ax+ay*ay)||1;
+    var tx=player.x+ax/al*0.8,ty=player.y+ay/al*0.8;
+    if(groundTopAt(tx,ty,player.z+0.3,0.2)<player.z-0.4){tx=player.x+ax/al*0.4;ty=player.y+ay/al*0.4;} // no floor there: closer in
+    var p=Math.min(1,P.t/P.dur),k=1-(1-p)*(1-p);
+    var nx=lerp(P.sx,tx,k),ny=lerp(P.sy,ty,k),nz=lerp(P.sz,player.z,k)+Math.sin(p*PI)*0.6;
+    e.facing=Math.atan2(player.x-e.x,player.y-e.y);
+    if(pointInSolid(nx,ny,nz+e.def.h*0.55,-0.05)){endPull(e);return;} // snagged on a wall: he drops here
+    e.x=nx;e.y=ny;e.z=nz;
+    if(p>=1)endPull(e);
+  }
+  function endPull(e){
+    e.pull=null;e.vz=0;
+    stunEnemy(e);
+    smokePoofSmall(e.x,e.y,e.z+0.1);
+    playSound('land');
+  }
+  function stunEnemy(e){
+    e.stunT=STUN_T;e.atkPhase=0;e.chained=false;e.glanceT=0;
+    if(!e.alerted)e.susp=0;
+    cancelJob(e);
+    stuns++;
+  }
+  // reeling: sees nothing, hears nothing, strikes nothing
+  function updateStunned(e,dt){
+    e.stunT-=dt;
+    if(!e.alerted)e.susp=0;
+    e.facing+=Math.sin(_time*5+e.bob)*0.8*dt;
+    if(e.stunT<=0){
+      e.stunT=0;
+      if(!e.alerted){e.susp=WAKE_SUSP;enemyGlance(e,player.x,player.y,1.5);} // wakes looking for you
+    }
+  }
+  // friends who watch him go on the rope turn to look
+  function pullWitness(e){
+    for(var i=0;i<enemies.length;i++){
+      var o=enemies[i];
+      if(o===e||o.dead||o.alerted||o.def.boss||o.stunT>0||o.pull)continue;
+      var d=dist3d(o.x,o.y,o.z,e.x,e.y,e.z);
+      if(d>visionRange(o))continue;
+      var da=Math.atan2(e.x-o.x,e.y-o.y)-o.facing;
+      while(da>PI)da-=TAU;while(da<-PI)da+=TAU;
+      if(Math.abs(da)>1.0&&d>2)continue;
+      if(!hasLOS(o.x,o.y,o.z+o.def.h*0.85,e.x,e.y,e.z+e.def.h*0.6))continue;
+      o.susp=Math.max(o.susp,PULL_WITNESS_SUSP);
+      enemyGlance(o,e.x,e.y,2.0);
+    }
+  }
+  function enemyGlance(e,x,y,t){e.glanceT=t;e.glanceA=Math.atan2(x-e.x,y-e.y);}
+  // HUD while aiming: the reticle turns the pull colour and brackets the body
+  function drawHookAim(t){
+    var h=hookTarget();
+    if(!h)return false;
+    var e=h.e,no=!!e.def.noPull;
+    var c=no?'200,205,220':'255,110,70';
+    hud.strokeStyle='rgba('+c+','+(0.8+0.2*Math.sin(t*10))+')';
+    hud.lineWidth=1.5;
+    hud.beginPath();
+    hud.moveTo(W/2-8,H/2);hud.lineTo(W/2-3,H/2);
+    hud.moveTo(W/2+3,H/2);hud.lineTo(W/2+8,H/2);
+    hud.moveTo(W/2,H/2-8);hud.lineTo(W/2,H/2-3);
+    hud.moveTo(W/2,H/2+3);hud.lineTo(W/2,H/2+8);
+    hud.stroke();
+    var pt=project(e.x,e.y,e.z+e.def.h+0.12),pb=project(e.x,e.y,e.z);
+    if(pt&&pb){
+      var hh=Math.max(8,pb[1]-pt[1]),hw=hh*0.34,cx=pt[0],y0=pt[1],y1=pt[1]+hh,q=Math.max(3,hw*0.5);
+      hud.lineWidth=1;
+      hud.beginPath();
+      hud.moveTo(cx-hw,y0+q);hud.lineTo(cx-hw,y0);hud.lineTo(cx-hw+q,y0);
+      hud.moveTo(cx+hw-q,y0);hud.lineTo(cx+hw,y0);hud.lineTo(cx+hw,y0+q);
+      hud.moveTo(cx-hw,y1-q);hud.lineTo(cx-hw,y1);hud.lineTo(cx-hw+q,y1);
+      hud.moveTo(cx+hw-q,y1);hud.lineTo(cx+hw,y1);hud.lineTo(cx+hw,y1-q);
+      hud.stroke();
+      hud.font='6px monospace';hud.textAlign='center';
+      hud.fillStyle='rgba('+c+',0.9)';
+      hud.fillText(no?'DEFLECTS':'PULL '+h.dist.toFixed(1),cx,y1+8);
+    }
+    return true;
+  }
+
+  // ===== RELIGHT (the lantern-bearer comes back for a snuffed light) =====
+  // A lantern put out by a shuriken is noticed RELIGHT_NOTICE s later. The nearest calm
+  // bearer (chochin) within RELIGHT_DIST walks over, faces it for RELIGHT_T s (his back
+  // open the whole time) and walks back to his post. Variant b: every calm guard within
+  // RELIGHT_DIST also comes to look around the lantern while the bearer relights it.
+  var RELIGHT_NOTICE=3,RELIGHT_DIST=12,RELIGHT_T=2.5,RELIGHT_MODE='a';
+  var RELIGHT_REACH=0.95; // how close the bearer stands to relight
+  var snuffs=0,relights=0;
+  function resetPlayCounts(){pulls=0;stuns=0;snuffs=0;relights=0;}
+  function onSnuff(la){la.snuffed=true;la.outT=0;la.claim=null;la.skipT=0;snuffs++;}
+  function relightLantern(la){
+    la.lit=true;la.snuffed=false;la.outT=0;la.claim=null;
+    relights++;
+    sparks(la.x,la.y,la.z,6,[1,0.7,0.35]);
+    if(dist2d(la.x,la.y,player.x,player.y)<18)addFloat(la.x,la.y,la.z+0.4,'LIT',[1,0.75,0.4]);
+  }
+  // on the lantern's floor and close enough to notice it
+  function relightReach(e,la){
+    if(dist2d(e.x,e.y,la.x,la.y)>RELIGHT_DIST)return false;
+    var g=groundTopAt(la.x,la.y,la.z,0.3);
+    return g>-900&&Math.abs(g-e.z)<1.2&&la.z-e.z<3.2;
+  }
+  function updateRelight(dt){
+    var i,e;
+    for(i=0;i<enemies.length;i++){ // an alarm, a hook or death drops the errand
+      e=enemies[i];
+      if(e.job&&(e.alerted||e.dead||e.stunT>0||e.pull))cancelJob(e);
+    }
+    for(var l=0;l<lanterns.length;l++){
+      var la=lanterns[l];
+      if(la.lit||!la.snuffed)continue;
+      la.outT+=dt;
+      if(la.skipT>0){la.skipT-=dt;continue;}
+      if(la.claim&&(la.claim.dead||!la.claim.job||la.claim.job.la!==la))la.claim=null;
+      if(la.claim||la.outT<RELIGHT_NOTICE)continue;
+      var best=null,bd=1e9;
+      for(i=0;i<enemies.length;i++){
+        e=enemies[i];
+        if(e.dead||!e.def.bearer||e.alerted||e.stunT>0||e.pull)continue;
+        if(e.job&&e.job.kind==='relight'&&e.job.phase!=='back')continue;
+        if(!relightReach(e,la))continue;
+        var d=dist2d(e.x,e.y,la.x,la.y);
+        if(d<bd){bd=d;best=e;}
+      }
+      if(!best)continue;
+      startJob(best,'relight',la,la.x,la.y);
+      la.claim=best;
+      if(RELIGHT_MODE!=='b')continue;
+      var n=0;
+      for(i=0;i<enemies.length;i++){
+        e=enemies[i];
+        if(e===best||e.dead||e.def.boss||e.alerted||e.stunT>0||e.pull)continue;
+        if(e.job&&e.job.phase!=='back')continue;
+        if(!relightReach(e,la))continue;
+        // gather on the side they come from, spread so they don't stand in one another
+        var ang=Math.atan2(e.x-la.x,e.y-la.y)+(n%2?1:-1)*0.5*Math.ceil(n/2);
+        startJob(e,'look',la,la.x+Math.sin(ang)*1.8,la.y+Math.cos(ang)*1.8);
+        n++;
+      }
+    }
+  }
+  function startJob(e,kind,la,tx,ty){
+    var j=e.job,fx=e.x,fy=e.y,ff=e.facing;
+    if(j&&j.phase==='back'){fx=j.fx;fy=j.fy;ff=j.ff;} // diverted on the way home: keep the post
+    e.job={kind:kind,la:la,tx:tx,ty:ty,phase:'go',t:0,fx:fx,fy:fy,ff:ff,best:1e9,stall:0};
+    e.glanceT=0;
+  }
+  function cancelJob(e){
+    if(!e.job)return;
+    if(e.job.la&&e.job.la.claim===e)e.job.la.claim=null;
+    e.job=null;
+  }
+  // one step toward (tx,ty) along the facing; false when a ledge stops him
+  function jobStep(e,tx,ty,dt){
+    var d=dist2d(e.x,e.y,tx,ty);
+    e.facing=angLerp(e.facing,Math.atan2(tx-e.x,ty-e.y),5*dt);
+    var sp=Math.min(d,e.def.spd*1.15*dt);
+    var nx=e.x+Math.sin(e.facing)*sp,ny=e.y+Math.cos(e.facing)*sp;
+    if(groundTopAt(nx,ny,e.z+0.5,0.2)>e.z-1.0){e.x=nx;e.y=ny;return true;}
+    return false;
+  }
+  // calm movement of a guard with somewhere to be; false = carry on patrolling
+  function enemyJob(e,dt){
+    if(e.glanceT>0){e.glanceT-=dt;e.facing=angLerp(e.facing,e.glanceA,5*dt);return true;}
+    var j=e.job;
+    if(!j)return false;
+    var la=j.la;
+    j.t+=dt;
+    if(j.phase==='go'){
+      if(la.lit){j.phase='back';j.t=0;return true;} // somebody else lit it
+      var d=dist2d(e.x,e.y,j.tx,j.ty);
+      if(d<(j.kind==='relight'?RELIGHT_REACH:0.5)){j.phase='work';j.t=0;return true;}
+      jobStep(e,j.tx,j.ty,dt);
+      if(d<j.best-0.25){j.best=d;j.stall=0;}
+      else if((j.stall+=dt)>3){ // cannot get there
+        if(j.kind==='relight'){la.claim=null;la.skipT=8;j.phase='back';}
+        else j.phase='work';
+        j.t=0;
+      }
+      return true;
+    }
+    if(j.phase==='work'){
+      if(j.kind==='relight'){
+        e.facing=angLerp(e.facing,Math.atan2(la.x-e.x,la.y-e.y),6*dt); // eyes on the wick, back to the street
+        if(la.lit){j.phase='back';j.t=0;return true;}
+        if(Math.random()<dt*8)spawnP(la.x,la.y,la.z-0.1,(Math.random()-0.5)*0.4,(Math.random()-0.5)*0.4,0.6,0.4,0.035,1,0.6,0.25,-0.5);
+        if(j.t>=RELIGHT_T){relightLantern(la);j.phase='back';j.t=0;}
+      }else{
+        e.facing+=Math.sin(_time*1.3+e.bob)*1.6*dt; // look around
+        if(la.lit||j.t>RELIGHT_T+6){j.phase='back';j.t=0;}
+      }
+      return true;
+    }
+    // back to the post, then the old round
+    var db=dist2d(e.x,e.y,j.fx,j.fy);
+    if(db<0.4||j.t>20||!jobStep(e,j.fx,j.fy,dt)){
+      e.job=null;
+      if(!e.patrol||e.patrol.length<2)enemyGlance(e,e.x+Math.sin(j.ff),e.y+Math.cos(j.ff),1.0);
+    }
+    return true;
   }
 
   // ===== INTERACTABLES =====
@@ -1626,13 +1909,39 @@
     }
   }
   // ===== ENEMIES =====
+  var SNUFF_VIS=0.65; // a guard near a snuffed lantern sees this far (x vision, read by visionRange)
+  // live tuning of the new play with index.html?dev (js/devtune.js); the test hook reuses it
+  function playTune(t){
+    if(t.HOOK_PULL_RNG!==undefined)HOOK_PULL_RNG=t.HOOK_PULL_RNG;
+    if(t.HOOK_PULL_SPD!==undefined)HOOK_PULL_SPD=t.HOOK_PULL_SPD;
+    if(t.STUN_T!==undefined)STUN_T=t.STUN_T;
+    if(t.AIM_SLOW!==undefined)AIM_SLOW=t.AIM_SLOW;
+    if(t.RELIGHT_NOTICE!==undefined)RELIGHT_NOTICE=t.RELIGHT_NOTICE;
+    if(t.RELIGHT_DIST!==undefined)RELIGHT_DIST=t.RELIGHT_DIST;
+    if(t.RELIGHT_T!==undefined)RELIGHT_T=t.RELIGHT_T;
+    if(t.SNUFF_VIS!==undefined)SNUFF_VIS=t.SNUFF_VIS;
+    if(t.HOOK_PULL_MODE!==undefined)HOOK_PULL_MODE=t.HOOK_PULL_MODE;
+    if(t.RELIGHT_MODE!==undefined)RELIGHT_MODE=t.RELIGHT_MODE;
+    return{HOOK_PULL_RNG:HOOK_PULL_RNG,HOOK_PULL_SPD:HOOK_PULL_SPD,STUN_T:STUN_T,AIM_SLOW:AIM_SLOW,
+      RELIGHT_NOTICE:RELIGHT_NOTICE,RELIGHT_DIST:RELIGHT_DIST,RELIGHT_T:RELIGHT_T,SNUFF_VIS:SNUFF_VIS,
+      HOOK_PULL_MODE:HOOK_PULL_MODE,RELIGHT_MODE:RELIGHT_MODE};
+  }
+  if(window._td&&window._td.tune)window._td.tune('kage3-play',{
+    HOOK_PULL_RNG:[HOOK_PULL_RNG,3,20],HOOK_PULL_SPD:[HOOK_PULL_SPD,4,30],STUN_T:[STUN_T,0.5,10],AIM_SLOW:[AIM_SLOW,0.05,1],
+    RELIGHT_NOTICE:[RELIGHT_NOTICE,0,15],RELIGHT_DIST:[RELIGHT_DIST,3,30],RELIGHT_T:[RELIGHT_T,0.3,8],SNUFF_VIS:[SNUFF_VIS,0.2,1],
+    HOOK_PULL_MODE:[HOOK_PULL_MODE,['a','b']],RELIGHT_MODE:[RELIGHT_MODE,['a','b']]
+  },playTune);
   // kinds: ashigaru (spear), archer, samurai (captain/elite), tono (boss)
+  // mountain temple: sohei (naginata monk), chochin (lantern-bearer), kashira (tengu-masked head monk)
   var E_DEFS={
     ashigaru:{hp:3,h:1.7,spd:1.5,chase:3.4,reach:1.7,atkCd:1.6,dmg:1,vision:8,col:[0.15,0.17,0.22],score:1},
-    archer:{hp:2,h:1.65,spd:1.2,chase:2.2,reach:1.2,atkCd:2.0,dmg:1,vision:8,ranged:true,col:[0.20,0.16,0.13],score:1},
+    archer:{hp:2,h:1.65,spd:1.2,chase:2.2,reach:1.2,atkCd:2.0,dmg:1,vision:8,ranged:true,col:[0.17,0.15,0.17],score:1},
     samurai:{hp:6,h:1.9,spd:1.6,chase:3.8,reach:2.0,atkCd:1.9,dmg:1,vision:9,col:[0.28,0.10,0.12],noStealth:true,score:2},
     elite:{hp:4,h:1.9,spd:1.6,chase:3.8,reach:2.0,atkCd:1.9,dmg:1,vision:8,col:[0.28,0.10,0.12],score:2},
-    tono:{hp:20,h:2.3,spd:1.8,chase:2.6,reach:2.4,atkCd:2.4,dmg:1,vision:99,col:[0.10,0.10,0.14],noStealth:true,boss:true,score:10}
+    tono:{hp:20,h:2.3,spd:1.8,chase:2.6,reach:2.4,atkCd:2.4,dmg:1,vision:99,col:[0.10,0.10,0.14],noStealth:true,boss:true,score:10},
+    sohei:{hp:3,h:1.75,spd:1.5,chase:3.4,reach:1.9,atkCd:1.7,dmg:1,vision:8,col:[0.13,0.12,0.15],monk:true,score:1},
+    chochin:{hp:2,h:1.65,spd:1.3,chase:3.0,reach:1.5,atkCd:1.8,dmg:1,vision:8,col:[0.24,0.21,0.17],monk:true,lantern:true,bearer:true,score:1},
+    kashira:{hp:8,h:1.95,spd:1.6,chase:3.8,reach:2.2,atkCd:1.8,dmg:1,vision:9,col:[0.10,0.09,0.12],monk:true,noPull:true,chain:true,score:3}
   };
   var enemies=[];
   var corpses=[];
@@ -1642,7 +1951,7 @@
   function spawnEnemy(kind,x,y,z,opts){
     opts=opts||{};
     var def=E_DEFS[kind];
-    enemies.push({
+    var e={
       kind:kind,def:def,x:x,y:y,z:z,vz:0,
       facing:opts.facing||0,
       hp:def.hp,maxHp:def.hp,
@@ -1650,12 +1959,29 @@
       home:[x,y],
       alerted:false,susp:0,loseT:0,
       atkT:1+Math.random(),atkPhase:0,atkAnimT:0,
-      lantern:!!opts.lantern,
+      lantern:!!(opts.lantern||def.lantern),
       flash:0,bob:Math.random()*TAU,
+      // hook pull / relight
+      stunT:0,pull:null,job:null,glanceT:0,glanceA:0,lamp:null,
       // boss
       phase:1,bossAtk:0,bossT:2.0,teleT:0,
       dead:false
-    });
+    };
+    enemies.push(e);
+    // the bearer's pole lantern is a moving light in the pool
+    if(def.bearer){e.lamp={x:x,y:y,z:z+1.6,rad:5.5,r:1.0,g:0.62,b:0.28,it:1.1,life:1e9,maxLife:1e9};lights.push(e.lamp);moveLamp(e);}
+    return e;
+  }
+  function moveLamp(e){
+    var p=chochinLamp(e);
+    e.lamp.x=p[0];e.lamp.y=p[1];e.lamp.z=p[2];
+    e.lamp.it=1.0+0.15*Math.sin(_time*7+e.bob)+0.08*Math.sin(_time*13+e.bob*2);
+  }
+  function dropLamp(e){
+    if(!e.lamp)return;
+    var i=lights.indexOf(e.lamp);
+    if(i>=0)lights.splice(i,1);
+    e.lamp=null;
   }
   function alertEnemy(e){
     if(e.dead||e.alerted)return;
@@ -1727,7 +2053,7 @@
     }
     for(var j=0;j<lanterns.length;j++){
       var lb=lanterns[j];
-      if(!lb.lit&&dist2d(lb.x,lb.y,e.x,e.y)<4){v*=0.65;break;}
+      if(!lb.lit&&dist2d(lb.x,lb.y,e.x,e.y)<4){v*=SNUFF_VIS;break;}
     }
     return v;
   }
@@ -1750,12 +2076,14 @@
   }
 
   function updateEnemies(dt){
+    updateRelight(dt); // snuffed lanterns call the bearer back (RELIGHT)
     for(var i=0;i<enemies.length;i++){
       var e=enemies[i];
       if(e.dead)continue;
       if(e.flash>0)e.flash-=dt;
       e.bob+=dt*2;
       if(e.def.boss){updateBoss(e,dt);continue;}
+      if(e.pull){updatePulled(e,dt);continue;} // on the hook's rope (HOOK PULL)
 
       // gravity / ground snap — and real falls where there is no floor
       var g=groundTopAt(e.x,e.y,e.z+0.5,0.3);
@@ -1778,6 +2106,7 @@
           else e.y+=wdy>0?woy:-woy;
         }
       }
+      if(e.stunT>0){updateStunned(e,dt);continue;} // reeling from the hook (HOOK PULL)
 
       var dP=dist2d(e.x,e.y,player.x,player.y);
       // --- perception ---
@@ -1863,7 +2192,7 @@
             e.atkAnimT-=dt;
             if(e.atkAnimT<=0){
               // samurai chains a second slash
-              if((e.kind==='samurai'||e.kind==='elite')&&!e.chained){
+              if((e.kind==='samurai'||e.kind==='elite'||e.def.chain)&&!e.chained){
                 e.chained=true;e.atkPhase=1;e.atkAnimT=0.22;
               }else{
                 e.chained=false;e.atkPhase=0;e.atkT=e.def.atkCd;
@@ -1871,7 +2200,7 @@
             }
           }
         }
-      }else{
+      }else if(!enemyJob(e,dt)){ // a glance or an errand to a snuffed lantern comes first (RELIGHT)
         // patrol
         if(e.patrol&&e.patrol.length>1){
           if(e.patWait>0){e.patWait-=dt;}
@@ -1894,7 +2223,10 @@
     }
 
     // remove dead
-    for(var k=enemies.length-1;k>=0;k--)if(enemies[k].dead)enemies.splice(k,1);
+    for(var k=enemies.length-1;k>=0;k--){
+      if(enemies[k].dead){dropLamp(enemies[k]);enemies.splice(k,1);}
+      else if(enemies[k].lamp)moveLamp(enemies[k]); // the pole lantern follows its bearer
+    }
     // corpses fade
     for(var cc=corpses.length-1;cc>=0;cc--){
       corpses[cc].t-=dt;
@@ -2745,6 +3077,9 @@
   function locY(a,lx,ly){return -lx*Math.sin(a)+ly*Math.cos(a);}
   var C_NINJA=[0.16,0.19,0.30],C_NINJA_D=[0.11,0.13,0.22],C_SKIN=[0.85,0.70,0.58],C_SCARF=[0.80,0.16,0.18];
   var C_LACQ=[0.10,0.09,0.09],C_KYAHAN=[0.50,0.45,0.36],C_STEEL=[0.80,0.82,0.90];
+  // mountain temple monks: kato head-wrap, kesa stole, white leggings, tengu mask
+  var C_KATO=[0.80,0.78,0.72],C_KESA=[0.46,0.30,0.14],C_LEGW=[0.66,0.64,0.58],C_WARAJI=[0.42,0.36,0.24];
+  var C_TENGU=[0.80,0.12,0.10],C_POLE=[0.36,0.26,0.15];
 
   // tapered box: top face scaled by tsT, bottom by tsB (cones, helmets, skirts)
   function dynBoxT(cx,cy,cz,hx,hy,hz,yaw,pitch,roll,col,em,tsT,tsB){
@@ -2810,6 +3145,107 @@
       var pa=a+(i/n)*TAU;
       dynBoxT(x+locX(pa,0,r),y+locY(pa,0,r),z,0.085,0.028,0.085,-pa,flare,0,col,0,0.8,1.25);
     }
+  }
+  // a straight segment between two points (poles, the hook's rope)
+  function segBetween(x0,y0,z0,x1,y1,z1,th,col,em){
+    var dx=x1-x0,dy=y1-y0,dz=z1-z0,hd=Math.sqrt(dx*dx+dy*dy),len=Math.sqrt(hd*hd+dz*dz);
+    if(len<0.001)return;
+    limbSeg(x0,y0,z0,Math.atan2(dx,dy),Math.atan2(hd,-dz),len,th,th,col,em);
+  }
+  // a shaft centred at (cx,cy,cz) whose upper end tips forward by lean (rad from upright); that end goes to _tipEnd
+  var _tipEnd=[0,0,0];
+  function shaft(cx,cy,cz,a,lean,hl,th,col,em){
+    dynBoxRot(cx,cy,cz,th,th,hl,-a,-lean,0,col,em||0);
+    var f=Math.sin(lean)*hl;
+    _tipEnd[0]=cx+locX(a,0,f);_tipEnd[1]=cy+locY(a,0,f);_tipEnd[2]=cz+Math.cos(lean)*hl;
+  }
+  // where the bearer's paper lantern hangs: off the pole tip, ahead and to the right (raised to relight)
+  function chochinLamp(e){
+    var raise=(e.job&&e.job.kind==='relight'&&e.job.phase==='work')?0.3:0;
+    return[e.x+locX(e.facing,0.08,0.78),e.y+locY(e.facing,0.08,0.78),e.z+1.62+raise+Math.sin(e.bob*2)*0.02];
+  }
+  // sohei / chochin / kashira: koromo robe, kesa stole, kato head-wrap (the kashira wears a tengu mask)
+  function drawMonk(e,x,y,z,a,yaw,col,ph,amp,armSw,bob,telegraph){
+    var big=e.kind==='kashira',bearer=e.kind==='chochin';
+    var w=big?1.12:1;
+    var colD=[col[0]*0.7,col[1]*0.7,col[2]*0.7];
+    var kesa=big?[0.62,0.48,0.20]:(bearer?[0.32,0.27,0.20]:C_KESA);
+    var hipZ=z+(big?0.80:0.73);
+    legPair(x,y,hipZ,a,ph,amp,0,0.072*w,0.058*w,big?0.38:0.345,big?0.33:0.30,colD,C_LEGW,C_WARAJI,0.095*w);
+    // koromo skirt flaring over the thighs + obi
+    dynBoxT(x,y,hipZ-0.10,0.17*w,0.135*w,0.20,yaw,0,0,col,0,0.9,1.22);
+    dynBoxRot(x,y,hipZ+0.10,0.165*w,0.125*w,0.035,yaw,0,0,[0.10,0.09,0.09],0);
+    // robe body tapering up to the shoulders, kesa slung over the left shoulder
+    var chZ=hipZ+0.32+bob;
+    dynBoxT(x,y,chZ,0.16*w,0.115*w,0.17,yaw,0,0,col,0,1.15,0.95);
+    dynBoxRot(x+locX(a,0.01,0.136*w),y+locY(a,0.01,0.136*w),chZ+0.01,0.04,0.012,0.20,yaw,0,0.62,kesa,0);
+    dynBoxRot(x+locX(a,0.01,-0.136*w),y+locY(a,0.01,-0.136*w),chZ+0.01,0.04,0.012,0.20,yaw,0,-0.62,kesa,0);
+    if(big){ // bonten: white pompoms down the kesa
+      for(var bt=0;bt<4;bt++){
+        var bs=-0.13+bt*0.085;
+        dynBoxRot(x+locX(a,0.01+Math.sin(0.62)*bs,0.15*w),y+locY(a,0.01+Math.sin(0.62)*bs,0.15*w),chZ+0.01+Math.cos(0.62)*bs,0.026,0.022,0.026,yaw,0,0,[0.92,0.90,0.85],0.05);
+      }
+    }
+    // arms: the bearer holds his pole out front, the others carry or level the naginata
+    var shZ=chZ+0.155,rU,rF,lU,lF;
+    if(bearer){rU=0.95;rF=1.25;lU=0.75;lF=1.1;}
+    else if(e.atkPhase===1){rU=-1.6;rF=-1.2;lU=0.9;lF=1.3;}
+    else if(e.atkPhase===2){rU=1.5;rF=1.6;lU=1.1;lF=1.4;}
+    else if(e.alerted){rU=1.2;rF=1.45;lU=0.9;lF=1.3;}
+    else{rU=armSw+0.15;rF=armSw*0.6+0.4;lU=-armSw+0.15;lF=-armSw*0.6+0.4;}
+    armPair(x,y,shZ,a,0.20*w,armSw,rU,rF,lU,lF,0.054*w,0.046*w,0.20,0.18,col,col,C_SKIN);
+    // head: neck, face, kato crown + chin wrap (an eye slit between), tail down the back
+    var hdZ=hipZ+0.67+bob;
+    dynBoxRot(x,y,hdZ-0.06,0.04,0.04,0.035,yaw,0,0,C_SKIN,0);
+    dynBoxRot(x,y,hdZ+0.045,0.10,0.10,0.095,yaw,0,0,C_SKIN,0);
+    dynBoxT(x,y,hdZ+0.13,0.118,0.118,0.058,yaw,0,0,C_KATO,0,0.82,1.0);
+    dynBoxRot(x,y,hdZ-0.012,0.116,0.114,0.036,yaw,0,0,C_KATO,0);
+    dynBoxT(x+locX(a,0,-0.095),y+locY(a,0,-0.095),hdZ-0.05,0.105,0.035,0.10,yaw,0.12,0,C_KATO,0,1.0,1.3);
+    if(big){ // tengu mask: red face, long nose, dark brows, tokin cap
+      dynBoxRot(x+locX(a,0,0.03),y+locY(a,0,0.03),hdZ+0.04,0.098,0.085,0.078,yaw,0,0,C_TENGU,0.12);
+      dynBoxRot(x+locX(a,0,0.20),y+locY(a,0,0.20),hdZ+0.035,0.024,0.10,0.024,yaw,0.2,0,C_TENGU,0.12);
+      dynBoxRot(x+locX(a,0,0.112),y+locY(a,0,0.112),hdZ+0.09,0.075,0.012,0.014,yaw,0,0,[0.05,0.04,0.04],0);
+      dynBoxT(x+locX(a,0,0.05),y+locY(a,0,0.05),hdZ+0.205,0.045,0.045,0.035,yaw,0,0,[0.05,0.05,0.06],0,0.55);
+    }
+    alertEyes(e,x,y,hdZ+0.05,yaw);
+    if(bearer){
+      // pole from the hands to the tip, the paper lantern hanging from it (lit: it is in the light pool)
+      var lp=chochinLamp(e),tz=lp[2]+0.19;
+      var px=_handR[0],py=_handR[1],pz=_handR[2];
+      segBetween(px-(lp[0]-px)*0.2,py-(lp[1]-py)*0.2,pz-(tz-pz)*0.2,lp[0],lp[1],tz,0.016,
+        telegraph?[1,0.4,0.2]:C_POLE,telegraph?0.9:0);
+      dynBoxRot(lp[0],lp[1],tz-0.035,0.006,0.006,0.035,yaw,0,0,[0.2,0.16,0.1],0);
+      dynBoxRot(lp[0],lp[1],lp[2],0.085,0.085,0.115,yaw,0,0,C_CHOCHIN,1);
+      dynBoxRot(lp[0],lp[1],lp[2]+0.125,0.06,0.06,0.014,yaw,0,0,[0.12,0.10,0.08],0);
+      dynBoxRot(lp[0],lp[1],lp[2]-0.125,0.06,0.06,0.014,yaw,0,0,[0.12,0.10,0.08],0);
+      return;
+    }
+    // naginata: upright at the shoulder when calm, gripped and levelled when alerted
+    var hl=big?1.0:0.9,lean,cx2,cy2,cz2;
+    if(e.alerted||e.atkPhase>0){
+      lean=e.atkPhase===1?0.5:(e.atkPhase===2?1.75:1.45);
+      var gf=Math.sin(lean)*hl*0.35;
+      cx2=_handR[0]+locX(a,0,gf);cy2=_handR[1]+locY(a,0,gf);cz2=_handR[2]+Math.cos(lean)*hl*0.35;
+    }else{
+      lean=0.10;
+      cx2=x+locX(a,0.22*w,0.02);cy2=y+locY(a,0.22*w,0.02);cz2=z+0.98;
+    }
+    shaft(cx2,cy2,cz2,a,lean,hl,0.022,[0.30,0.20,0.11],0);
+    var bl=big?0.19:0.16,bLean=lean+0.18,bf=Math.sin(bLean)*bl;
+    dynBoxRot(_tipEnd[0],_tipEnd[1],_tipEnd[2],0.03,0.03,0.025,yaw,-lean,0,C_GOLD,0.1); // habaki collar
+    dynBoxT(_tipEnd[0]+locX(a,0,bf),_tipEnd[1]+locY(a,0,bf),_tipEnd[2]+Math.cos(bLean)*bl,0.012,0.04,bl,yaw,-bLean,0,
+      telegraph?[1,0.4,0.2]:C_STEEL,telegraph?0.9:0.2,0.4,1);
+  }
+  // stun mark (sparks circling the head) and the variant-a rope while he is reeled in
+  function drawHookMarks(e){
+    if(e.stunT>0){
+      for(var s=0;s<3;s++){
+        var sa=_time*4+s*TAU/3;
+        dynBoxRot(e.x+Math.cos(sa)*0.24,e.y+Math.sin(sa)*0.24,e.z+e.def.h+0.2+Math.sin(_time*6+s*2)*0.04,
+          0.035,0.035,0.035,sa,0.6,0.6,[1,0.88,0.35],1);
+      }
+    }
+    if(e.pull)segBetween(player.x,player.y,player.z+1.1,e.x,e.y,e.z+e.def.h*0.6,0.013,[0.55,0.45,0.30],0.15);
   }
 
   var dashTrailPos=[]; // afterimage history
@@ -2980,6 +3416,8 @@
     e._amp=lerp(e._amp||0,mv>0.0008?0.5:0,0.18);
     var ph=e.walkPh,amp=e._amp;
     var armSw=amp>0.05?Math.sin(ph+PI)*amp*0.8:0;
+    drawHookMarks(e);
+    if(d.monk){drawMonk(e,x,y,z,a,yaw,col,ph,amp,armSw,bob,telegraph);return;}
 
     if(e.kind==='ashigaru'){
       var hipZ=z+0.72;
@@ -3019,10 +3457,10 @@
     }else if(e.kind==='archer'){
       var hipZ3=z+0.70;
       legPair(x,y,hipZ3,a,ph,amp,0,0.062,0.05,0.33,0.29,col,C_KYAHAN,[0.35,0.30,0.22],0.085);
-      dynBoxRot(x,y,hipZ3+0.05,0.13,0.095,0.05,yaw,0,0,[0.30,0.24,0.16],0); // obi
+      dynBoxRot(x,y,hipZ3+0.05,0.13,0.095,0.05,yaw,0,0,[0.10,0.09,0.09],0); // obi
       dynBoxT(x,y,hipZ3+0.24+bob,0.15,0.105,0.17,yaw,0.06,0,col,0,1.12,0.9);
-      // muneate (chest guard)
-      dynBoxRot(x+locX(a,0,0.085),y+locY(a,0,0.085),hipZ3+0.30+bob,0.105,0.025,0.11,yaw,0.06,0,[0.20,0.15,0.10],0);
+      // muneate (chest guard) in the ochre of a monk's kesa
+      dynBoxRot(x+locX(a,0,0.085),y+locY(a,0,0.085),hipZ3+0.30+bob,0.105,0.025,0.11,yaw,0.06,0,C_KESA,0);
       var shZ3=hipZ3+0.42+bob;
       // alerted: left arm extends the bow, right draws
       var lU3=e.alerted?1.5:(-armSw+0.12),lF3=e.alerted?1.55:(-armSw*0.6+0.35);
@@ -3031,7 +3469,8 @@
       var hdZ3=hipZ3+0.63;
       dynBoxRot(x,y,hdZ3-0.055,0.038,0.038,0.032,yaw,0,0,C_SKIN,0);
       dynBoxRot(x,y,hdZ3+0.045,0.10,0.10,0.092,yaw,0,0,C_SKIN,0);
-      dynBoxRot(x,y,hdZ3+0.125,0.105,0.105,0.022,yaw,0,0,[0.2,0.18,0.14],0); // skull cap
+      dynBoxRot(x,y,hdZ3+0.125,0.105,0.105,0.022,yaw,0,0,C_KATO,0); // white kato cap of a temple archer
+      dynBoxT(x+locX(a,0,-0.09),y+locY(a,0,-0.09),hdZ3-0.03,0.095,0.03,0.09,yaw,0.12,0,C_KATO,0,1.0,1.25); // hood tail
       alertEyes(e,x,y,hdZ3+0.05,yaw);
       // yumi (tall bow) in the left hand: grip + two curved limbs + string
       var bx=_handL[0],by=_handL[1],bz=_handL[2];
@@ -3549,7 +3988,8 @@
       hud.moveTo(W/2,H/2-8);hud.lineTo(W/2,H/2-3);
       hud.moveTo(W/2,H/2+3);hud.lineTo(W/2,H/2+8);
       hud.stroke();
-      var ah=aimRay();
+      var hk=drawHookAim(t); // an enemy under the reticle recolours it (HOOK PULL)
+      var ah=hk?null:aimRay();
       if(ah){
         var ap=project(ah.x,ah.y,ah.z);
         if(ap){
@@ -3563,7 +4003,7 @@
           hud.fillStyle='rgba(120,255,170,0.8)';
           hud.fillText(ah.dist.toFixed(1),ap[0],ap[1]+12);
         }
-      }else{
+      }else if(!hk){
         hud.font='7px monospace';hud.textAlign='center';
         hud.fillStyle='rgba(255,90,90,0.8)';
         hud.fillText('OUT OF REACH',W/2,H/2+16);
@@ -3867,6 +4307,7 @@
   // ===== GAME FLOW =====
   function startGame(){
     koban=0;kills=0;stealthKills=0;alertCount=0;gameTime=0;
+    resetPlayCounts(); // pulls / stuns / snuffs / relights
     player.maxHp=3;player.hasDouble=true;player.hasHook=true;
     resetPlayer();
     manualPause=false;bossActive=false;
@@ -4025,9 +4466,116 @@
     }
     return lvT;
   }
+  // route marks for the new play: {snuff:true} {pull:true} {ambush:seconds}
+  //   snuff  — throw at the nearest lit lantern in sight (or nearest to tx,ty) until it is out, 3 tries
+  //   pull   — hook the nearest calm guard in reach and line of sight, then cut him down, 3 tries
+  //   ambush — wait here; a calm guard who comes near with his back turned is stalked and killed
+  var aiAct=null,aiDoneWp=null;
+  function aiFace(x,y,z,eyeZ){
+    var dx=x-player.x,dy=y-player.y;
+    cam.yaw=Math.atan2(dx,dy);
+    cam.pitch=clamp(Math.atan2(z-(player.z+eyeZ),Math.sqrt(dx*dx+dy*dy)),-1.0,1.0);
+  }
+  function aiLampNear(wp){
+    var best=null,bd=1e9,ox=wp.tx!==undefined?wp.tx:player.x,oy=wp.ty!==undefined?wp.ty:player.y;
+    for(var i=0;i<lanterns.length;i++){
+      var la=lanterns[i];
+      if(!la.lit||dist3d(la.x,la.y,la.z,player.x,player.y,player.z+1.0)>16)continue;
+      var d=dist2d(la.x,la.y,ox,oy);
+      if(d<bd&&hasLOS(player.x,player.y,player.z+1.0,la.x,la.y,la.z)){bd=d;best=la;}
+    }
+    return best;
+  }
+  function aiPullFoe(){
+    var best=null,bd=HOOK_PULL_RNG-0.4;
+    for(var i=0;i<enemies.length;i++){
+      var e=enemies[i];
+      if(e.dead||e.alerted||e.def.boss||e.def.noPull||e.stunT>0||e.pull)continue;
+      var cz=e.z+e.def.h*0.6,d=dist3d(e.x,e.y,cz,player.x,player.y,player.z+1.45);
+      if(d<bd&&hasLOS(player.x,player.y,player.z+1.45,e.x,e.y,cz)){bd=d;best=e;}
+    }
+    return best;
+  }
+  function aiSnuff(A,wp){
+    var la=A.target||(A.target=aiLampNear(wp));
+    if(!la||!la.lit)return true;                         // none in sight, or out: next
+    if(player.shuriken<=0||(A.tries>=3&&A.cool<=0))return true; // gave it three throws
+    aiFace(la.x,la.y,la.z,1.0);
+    if(A.cool<=0&&shuCD<=0&&A.tries<3){tryShuriken();A.tries++;A.cool=0.8;}
+    return false;
+  }
+  function aiPull(A,wp){
+    var e=A.target;
+    if(e&&e.dead)return true;                            // cut down: next
+    if(e&&(e.pull||e.stunT>0)){                          // on the rope or reeling: finish him
+      if(e.pull||player.grappling)return false;
+      var d=dist2d(e.x,e.y,player.x,player.y);
+      cam.yaw=Math.atan2(e.x-player.x,e.y-player.y);
+      if(d>1.2){keys.w=true;keys.sneak=true;}
+      return false; // the silent kill itself fires from stealthTarget at the top of aiUpdate
+    }
+    if(A.tries>=3||A.t>12)return true;                   // could not hook one: move on
+    if(!e||e.alerted)e=A.target=aiPullFoe();
+    if(!e)return true;
+    if(player.grappling)return false;
+    aiFace(e.x,e.y,e.z+e.def.h*0.6,1.45);
+    if(grapCD<=0&&A.cool<=0){
+      aimMode=true;
+      if(!tryHookPull())aimMode=false;                   // missed: try again shortly
+      A.tries++;A.cool=0.3;
+    }
+    return false;
+  }
+  function aiAmbush(A,wp,dt){
+    keys.sneak=true;
+    var s=A.stalk;
+    if(s&&(s.dead||s.alerted||A.t>A.stalkT+5))s=A.stalk=null;
+    if(!s){
+      var bd=6; // how near he has to come
+      for(var i=0;i<enemies.length;i++){
+        var e=enemies[i];
+        if(e.dead||e.alerted||e.def.boss||e.def.noStealth||e.pull||Math.abs(e.z-player.z)>1.2)continue;
+        var d=dist2d(e.x,e.y,player.x,player.y);
+        if(d>=bd)continue;
+        if(!(e.stunT>0)){ // only a back that is turned to us (stealthTarget allows 2.1)
+          var da=Math.atan2(player.x-e.x,player.y-e.y)-(e.facing+PI);
+          while(da>PI)da-=TAU;while(da<-PI)da+=TAU;
+          if(Math.abs(da)>2.0)continue;
+        }
+        bd=d;s=e;
+      }
+      if(s){A.stalk=s;A.stalkT=A.t;}
+    }
+    if(s){ // slip in behind him
+      var bx=s.stunT>0?s.x:s.x-Math.sin(s.facing)*0.7,by=s.stunT>0?s.y:s.y-Math.cos(s.facing)*0.7;
+      cam.yaw=angLerp(cam.yaw,Math.atan2(bx-player.x,by-player.y),Math.min(1,10*dt));
+      if(dist2d(bx,by,player.x,player.y)>0.3)keys.w=true;
+      return false;
+    }
+    return A.t>=wp.ambush;
+  }
+  // true while a mark holds the bot (walk there first, then act)
+  function aiMarker(wp,wpd,zOk,dt){
+    if(aiDoneWp===wp)return false;
+    if(aiAct&&aiAct.wp!==wp)aiAct=null;
+    if(!aiAct){
+      if(wpd>=(wp.ambush?0.6:1.4)||!zOk)return false; // an ambush wants its exact hiding spot
+      aiAct={wp:wp,t:0,tries:0,cool:0,target:null,stalk:null,stalkT:0};
+    }
+    var A=aiAct;
+    A.t+=dt;A.cool-=dt;
+    aiNoProgT=0;aiState=wp.snuff?'snuff':(wp.pull?'pull':'ambush');
+    var done=wp.snuff?aiSnuff(A,wp):(wp.pull?aiPull(A,wp):aiAmbush(A,wp,dt));
+    if(done){
+      aiAct=null;
+      if(aiWpIdx<(AI_ROUTES[curZone]||[]).length-1)aiWpIdx++;
+      else aiDoneWp=wp;
+    }
+    return true;
+  }
   function aiInit(){
     aiWpIdx=0;aiStuck=0;aiTimer=0;aiAtkT=0;aiClingT=0;aiClingTry=0;
-    aiProgWp=-1;aiBestWpd=1e9;aiNoProgT=0;
+    aiProgWp=-1;aiBestWpd=1e9;aiNoProgT=0;aiAct=null;aiDoneWp=null;
     aiLastX=player.x;aiLastY=player.y;
     if(gameState!=='playing')startGame();
   }
@@ -4039,7 +4587,7 @@
     if(aiWpIdx>=route.length)aiWpIdx=route.length-1;
     var wp=route[aiWpIdx]||{x:player.x,y:player.y+5};
     if(aiTimer>1){
-      if(!player.cling&&dist2d(player.x,player.y,aiLastX,aiLastY)<0.7){
+      if(!player.cling&&!aiAct&&dist2d(player.x,player.y,aiLastX,aiLastY)<0.7){ // standing still on a mark is not stuck
         aiStuck++;
         if(!keys.sp)spJustPressed=true;
         if(aiStuck>2)tryDash();
@@ -4047,7 +4595,7 @@
         if(aiStuck>10){ // wedged beyond saving: restart the route from the jizo
           player.x=checkpoint[0];player.y=checkpoint[1];player.z=checkpoint[2]+0.5;
           player.vx=player.vy=player.vz=0;player.grappling=false;player.cling=false;
-          aiWpIdx=aiNearestWp();aiStuck=0;
+          aiWpIdx=aiNearestWp();aiStuck=0;aiAct=null;
         }
       }else aiStuck=0;
       aiLastX=player.x;aiLastY=player.y;aiTimer=0;
@@ -4069,7 +4617,7 @@
       if(aiNoProgT>25){ // wedged beyond saving: restart the route from the jizo
         player.x=checkpoint[0];player.y=checkpoint[1];player.z=checkpoint[2]+0.5;
         player.vx=player.vy=player.vz=0;player.grappling=false;player.cling=false;player.dashT=0;
-        aiWpIdx=aiNearestWp();aiProgWp=-1;aiBestWpd=1e9;aiNoProgT=0;aiStuck=0;
+        aiWpIdx=aiNearestWp();aiProgWp=-1;aiBestWpd=1e9;aiNoProgT=0;aiStuck=0;aiAct=null;
         return;
       }
     }
@@ -4088,6 +4636,7 @@
     }
     var sk=stealthTarget();
     if(sk&&aiAtkT<=0){tryAttack();aiAtkT=0.6;return;}
+    if((wp.snuff||wp.pull||wp.ambush)&&aiMarker(wp,wpd,zOk,dt))return; // snuff / pull / ambush marks
     if(wp.cling){
       if(player.cling){
         aiClingT-=dt;
@@ -4148,7 +4697,7 @@
     }
     var lvN=wp.lever?aiNearestLever(wp):null;
     var leverPending=!!(lvN&&!lvN.on);
-    if(wpd<1.4&&zOk&&!leverPending&&!wp.cling){
+    if(wpd<1.4&&zOk&&!leverPending&&!wp.cling&&!wp.ambush){ // aiMarker moves on from an ambush
       if(aiWpIdx<route.length-1)aiWpIdx++;
     }else{
       cam.yaw=angLerp(cam.yaw,Math.atan2(wp.x-player.x,wp.y-player.y),Math.min(1,8*dt));
@@ -4171,7 +4720,7 @@
     var dt=rawDt;
     if(hitStopT>0){hitStopT-=rawDt;dt*=0.1;}
     if(slowMo>0){slowMo-=rawDt;dt*=0.35;}
-    if(aimMode&&gameState==='playing')dt*=0.45; // focus: the world slows while you aim
+    if(aimMode&&gameState==='playing')dt*=AIM_SLOW; // focus: the world slows while you aim
 
     if(gameState==='title'){
       cam.yaw=_time*0.06;
@@ -4234,8 +4783,31 @@
         gameState:gameState,enemies:enemies.length,bossHp:boss?boss.hp:-1,aiWp:aiWpIdx,aiState:aiState,
         hasDouble:player.hasDouble,hasHook:player.hasHook,solids:solids.length,
         cling:player.cling,peek:player.peek,squeaks:squeaks.length,
-        dashT:player.dashT,rollT:player.rollT,rollDir:player.rollDir,sneak:keys.sneak,clingStepT:player.clingStepT};
+        dashT:player.dashT,rollT:player.rollT,rollDir:player.rollDir,sneak:keys.sneak,clingStepT:player.clingStepT,
+        pulls:pulls,stuns:stuns,snuffs:snuffs,relights:relights};
     },
+    // hook pull / relight
+    spawn:function(kind,x,y,z,opts){spawnEnemy(kind,x,y,z||0,opts);return enemies.length-1;},
+    foes:function(){
+      var r2=function(v){return Math.round(v*100)/100;};
+      return enemies.map(function(e,i){return{i:i,kind:e.kind,x:r2(e.x),y:r2(e.y),z:r2(e.z),facing:r2(e.facing),
+        alerted:e.alerted,susp:r2(e.susp),stunT:r2(e.stunT),pull:!!e.pull,job:e.job?e.job.kind+':'+e.job.phase:'',hp:e.hp};});
+    },
+    lamps:function(){
+      return lanterns.map(function(l,i){return{i:i,x:l.x,y:l.y,z:l.z,lit:l.lit,outT:Math.round((l.outT||0)*10)/10,
+        claim:l.claim?enemies.indexOf(l.claim):-1};});
+    },
+    snuff:function(i){var la=lanterns[i];if(!la||!la.lit)return false;la.lit=false;onSnuff(la);return true;},
+    snuffNearest:function(){
+      var best=-1,bd=1e9;
+      for(var i=0;i<lanterns.length;i++){var d=dist3d(lanterns[i].x,lanterns[i].y,lanterns[i].z,player.x,player.y,player.z);if(lanterns[i].lit&&d<bd){bd=d;best=i;}}
+      if(best>=0){lanterns[best].lit=false;onSnuff(lanterns[best]);}
+      return best;
+    },
+    aimAt:function(x,y,z){aiFace(x,y,z,aimMode?1.45:1.0);return{yaw:cam.yaw,pitch:cam.pitch};},
+    hookAim:function(){var h=aimMode?hookTarget():null;return h?{i:enemies.indexOf(h.e),kind:h.e.kind,dist:Math.round(h.dist*10)/10}:null;},
+    play:function(o){return playTune(o||{});},
+    route:function(r){AI_ROUTES[curZone]=r;aiWpIdx=0;aiAct=null;aiDoneWp=null;aiProgWp=-1;aiBestWpd=1e9;aiNoProgT=0;},
     warp:function(x,y,z){player.x=x;player.y=y;player.z=z;player.vx=player.vy=player.vz=0;},
     give:function(){player.hasDouble=true;player.hasHook=true;player.shuriken=8;},
     zone:function(n){buildZone(n);},
