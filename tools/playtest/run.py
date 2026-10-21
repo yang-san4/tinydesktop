@@ -15,7 +15,7 @@ sys.path.insert(0, HERE)
 from cdp import Browser  # noqa: E402
 
 BASELINE = os.path.join(HERE, 'baseline.json')
-GAMES = ['skyholm', 'kage', 'kage2']
+GAMES = ['skyholm', 'kage', 'kage2', 'pinball']
 HARNESS = open(os.path.join(HERE, 'harness.js')).read()
 
 

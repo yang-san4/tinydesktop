@@ -43,11 +43,14 @@
     kage:    { title: 'KAGE', win: 'window-kage', body: 'kage-body', canvas: 'kage-canvas', script: 'js/kage.js',
                hook: '_kageTest', dead: 'dead', revives: false, dash: 'KeyQ' },
     kage2:   { title: 'KAGE II', win: 'window-kage2', body: 'kage2-body', canvas: 'kage2-canvas', script: 'js/kage2.js',
-               hook: '_kage2Test', dead: 'dead', revives: true, dash: 'doubletap' }
+               hook: '_kage2Test', dead: 'dead', revives: true, dash: 'doubletap' },
+    // no hook: registers td.games.pinball itself. dead is a drained ball, and the AI keeps serving new ones
+    pinball: { title: 'Pinball', win: 'window-pinball', body: 'pinball-body', canvas: 'pinball-canvas', script: 'js/pinball.js',
+               dead: 'drain', revives: true }
   };
   td.defs = DEFS;
   Object.keys(DEFS).forEach(function (id) {
-    if (td.games[id]) return;
+    if (td.games[id] || !DEFS[id].hook) return;
     var d = DEFS[id];
     function h() {
       var x = window[d.hook];
@@ -154,6 +157,7 @@
 
   td.feel = function (id) {
     var g = td.games[id];
+    if (g.feel) return g.feel();   // a game that does not walk measures its own feel
     g.start();
     td.pump(300);
     var out = {};
