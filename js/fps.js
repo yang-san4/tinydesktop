@@ -2657,7 +2657,13 @@
   // ===== TEST HOOK (used by the headless harness; harmless in normal play) =====
   window._gekkoTest={
     fall:function(){if(gameState==='playing'){player.z=VOID_Z-0.5;player.vz=-14;}},
-    state:function(){return{hp:player.hp,combo:combo,wave:currentWave,z:player.z,respawnT:respawnT,grounded:player.grounded};}
+    state:function(){return{gameState:gameState,zone:currentWave,wave:currentWave,hp:player.hp,x:player.x,y:player.y,z:player.z,
+      kills:totalKills,score:score,combo:combo,respawnT:respawnT,grounded:player.grounded,aiState:aiState};},
+    lock:function(v){pointerLocked=!!v;},
+    key:function(code,down){handleKey({code:code,preventDefault:function(){}},down);},
+    aim:function(a,p){player.a=a;player.p=p;},
+    warp:function(x,y,z){player.x=x;player.y=y;player.z=z;player.vx=player.vy=player.vz=0;},
+    ai:function(v){aiMode=!!v;if(aiMode){aiInit();debugMode=true;}else{keys.w=keys.a=keys.s=keys.d=keys.sp=false;mouseDown=false;}}
   };
 
   // ===== INIT =====

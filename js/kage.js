@@ -2912,6 +2912,7 @@
     aim:function(yaw,pitch){cam.yaw=yaw;cam.pitch=pitch;},
     key:function(code,down){handleKey({code:code,preventDefault:function(){}},down);},
     grap:function(){return{grappling:player.grappling,cd:grapCD,anchors:anchors.length};},
+    ai:function(v){aiMode=!!v;if(aiMode){aiInit();debugMode=true;}else{keys.w=keys.a=keys.s=keys.d=keys.sp=false;mouseDown=false;}},
     hurtBoss:function(n){for(var i=0;i<enemies.length;i++)if(enemies[i].def.boss){enemies[i].hp-=n;if(enemies[i].hp<=0)killEnemy(enemies[i],false);}}
   };
 

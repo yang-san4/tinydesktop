@@ -795,7 +795,7 @@
   var bossActive=false;
 
   // Movement tuning (TUNE: refined after design panel)
-  var WALK_SPD=4.2,SNEAK_SPD=2.0,AIR_CTRL=8,FRICTION=10;
+  var WALK_SPD=4.2,SNEAK_SPD=2.0,AIR_CTRL=8,FRICTION=10,GROUND_ACC=56;
   var JUMP_VEL=6.8,COYOTE_T=0.12;
   var DASH_SPD=11,DASH_T=0.18,DASH_CD=1.0;
   var CLING_SPD=1.7; // wall-hug slide speed
@@ -804,6 +804,25 @@
   var DTAP=0.28;                                  // double-tap window (s)
   var GRAP_SPD=16,GRAP_RNG=16;
   var GRAVITY_K=18; // design value
+  var MOUSE_SENS=0.0032,AIM_SENS=0.002;           // camera turn per mouse pixel (normal / kaginawa aim)
+  // live tuning with index.html?dev (js/devtune.js)
+  if(window._td&&window._td.tune)window._td.tune('kage2',{
+    WALK_SPD:[WALK_SPD,1,10],SNEAK_SPD:[SNEAK_SPD,0.5,5],AIR_CTRL:[AIR_CTRL,0,20],FRICTION:[FRICTION,1,30],GROUND_ACC:[GROUND_ACC,10,150],
+    GRAVITY:[GRAVITY,6,40],JUMP_VEL:[JUMP_VEL,3,14],COYOTE_T:[COYOTE_T,0,0.4],
+    DASH_SPD:[DASH_SPD,4,24],DASH_T:[DASH_T,0.05,0.5],DASH_CD:[DASH_CD,0,3],DTAP:[DTAP,0.1,0.6],
+    ROLL_T:[ROLL_T,0.1,1.2],ROLL_SPD:[ROLL_SPD,2,16],ROLL_CD:[ROLL_CD,0,2],
+    CLING_SPD:[CLING_SPD,0.3,5],CLING_STEP_SPD:[CLING_STEP_SPD,2,20],CLING_STEP_T:[CLING_STEP_T,0.05,0.5],
+    GRAP_SPD:[GRAP_SPD,4,40],GRAP_RNG:[GRAP_RNG,4,40],
+    MOUSE_SENS:[MOUSE_SENS,0.0005,0.01,0.0001],AIM_SENS:[AIM_SENS,0.0005,0.01,0.0001]
+  },function(t){
+    WALK_SPD=t.WALK_SPD;SNEAK_SPD=t.SNEAK_SPD;AIR_CTRL=t.AIR_CTRL;FRICTION=t.FRICTION;GROUND_ACC=t.GROUND_ACC;
+    GRAVITY=t.GRAVITY;JUMP_VEL=t.JUMP_VEL;COYOTE_T=t.COYOTE_T;
+    DASH_SPD=t.DASH_SPD;DASH_T=t.DASH_T;DASH_CD=t.DASH_CD;DTAP=t.DTAP;
+    ROLL_T=t.ROLL_T;ROLL_SPD=t.ROLL_SPD;ROLL_CD=t.ROLL_CD;
+    CLING_SPD=t.CLING_SPD;CLING_STEP_SPD=t.CLING_STEP_SPD;CLING_STEP_T=t.CLING_STEP_T;
+    GRAP_SPD=t.GRAP_SPD;GRAP_RNG=t.GRAP_RNG;
+    MOUSE_SENS=t.MOUSE_SENS;AIM_SENS=t.AIM_SENS;
+  });
 
   // ===== PLAYER (third-person ninja) =====
   var player={
@@ -931,7 +950,7 @@
     var ml=Math.sqrt(mx*mx+my*my);
     if(ml>0.01){mx/=ml;my/=ml;}
     var attacking=player.atkPhase>0;
-    var accel=player.grounded?56:AIR_CTRL*3;
+    var accel=player.grounded?GROUND_ACC:AIR_CTRL*3;
     if(attacking)accel*=0.25; // committed swings root you (mostly)
     player.vx+=mx*accel*dt;
     player.vy+=my*accel*dt;
@@ -3900,8 +3919,8 @@
   document.addEventListener('keyup',function(e){handleKey(e,false);});
   document.addEventListener('mousemove',function(e){
     if(!pointerLocked||gameState!=='playing')return;
-    cam.yaw+=e.movementX*(aimMode?0.002:0.0032);
-    cam.pitch-=e.movementY*(aimMode?0.002:0.0032);
+    cam.yaw+=e.movementX*(aimMode?AIM_SENS:MOUSE_SENS);
+    cam.pitch-=e.movementY*(aimMode?AIM_SENS:MOUSE_SENS);
     cam.pitch=clamp(cam.pitch,-1.05,aimMode?1.0:0.55);
   });
   canvas.addEventListener('mousedown',function(e){

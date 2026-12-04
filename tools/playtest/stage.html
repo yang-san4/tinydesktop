@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<!-- One game alone on a page, with frames advanced by _td.pump(n).
+     Open as stage.html?game=kage2&seed=1&pump=1 (run.py does this). -->
+<html><head><meta charset="utf-8"><style>body{margin:0;background:#000}</style></head><body>
+<script src="harness.js"></script>
+<script>
+(function () {
+  var id = new URLSearchParams(location.search).get('game');
+  var d = window._td.defs[id];
+  if (!d) { document.title = 'unknown game: ' + id; return; }
+  // the same window markup the desktop gives the game, already open
+  var w = document.createElement('div');
+  w.className = 'window';
+  w.id = d.win;
+  w.style.zIndex = '10';
+  w.innerHTML = '<div class="window-body" id="' + d.body + '"><canvas id="' + d.canvas + '" width="200" height="150"></canvas></div>';
+  document.body.appendChild(w);
+  window._tinyDesktopSound = false;
+  var s = document.createElement('script');
+  s.src = '../../' + d.script;
+  s.onload = function () { window._td.stageReady = true; };
+  document.body.appendChild(s);
+})();
+</script>
+</body></html>

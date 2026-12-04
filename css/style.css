@@ -2149,9 +2149,11 @@ body {
   line-height: 0;
 }
 
+/* 1:1 pixels; the Mac and OSX windows have a thinner border, so do not stretch to the body */
 #pinball-canvas {
   display: block;
-  width: 100%;
+  width: 240px;
+  margin: 0 auto;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
