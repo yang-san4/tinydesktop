@@ -57,6 +57,7 @@ python3 tools/playtest/run.py feel --update-baseline   # 今の値を基準値�
     - `CDP_MOBILE=1 CDP_SIZE=390,844` でスマホの画面とタッチになり、手順 `touch`・`touchjs`・`tap`・`viewport` で指を送れる
     - 例: `CDP_MOBILE=1 CDP_SIZE=390,844 python3 tools/playtest/cdp.py "file://$PWD/index.html?pc3d=home&dev" tools/playtest/scenarios/kage3-touch.json`
         - KAGE III のタッチ操作を一通り試し、手順ごとに `ok` を出す（`?dev` は回避の案A・案Bの切り替えに使う）
+    - `fps-touch.json` は同じやり方で SKYHOLM と GEKKO v.1 のタッチ操作を試す（`CDP_SIZE=844,390`）
 
 ## ゲームを足すとき
 

@@ -521,7 +521,9 @@
 
   // ===== GAME STATE =====
   var gameState='title',stateTimer=0,pointerLocked=false;
-  var isMobileFps=(('ontouchstart' in window)||navigator.maxTouchPoints>0)&&window.innerWidth<600;
+  // touch phones and tablets: index.html's viewport is 1024 wide, so innerWidth alone cannot tell
+  var isMobileFps=(('ontouchstart' in window)||navigator.maxTouchPoints>0)&&
+    (window.innerWidth<600||!!(window.matchMedia&&matchMedia('(hover: none) and (pointer: coarse)').matches));
   var waveAnnounceTimer=0;
   var score=0,combo=0,comboTimer=0,maxCombo=0,totalKills=0,gameTime=0;
   var currentWave=0,totalWaves=5;
@@ -2330,20 +2332,24 @@
     {id:'dash',x:0.76,y:0.65,r:0.04,active:false}
   ];
   if(isMobileFps){
+    // stopPropagation: js/main.js turns touches on the desktop into mouse events, which would fire the gun
     canvas.addEventListener('touchstart',function(e){
-      e.preventDefault();
+      e.preventDefault();e.stopPropagation();
+      if(window._tinyDesktop)window._tinyDesktop.bringToFront(document.getElementById('window-fpsv1'));
       if(gameState==='title'){startGame();return;}
       if((gameState==='win'||gameState==='gameover')&&stateTimer<=0){gameState='title';_ovActive='';updateOverlay();return;}
       for(var i=0;i<e.changedTouches.length;i++){
         var t=e.changedTouches[i];
-        var tx=t.clientX/canvas.clientWidth,ty=t.clientY/canvas.clientHeight;
+        // rect, not clientWidth: the 3D room scales the desktop
+        var r=canvas.getBoundingClientRect();
+        var tx=(t.clientX-r.left)/r.width,ty=(t.clientY-r.top)/r.height;
         // Check buttons
         var hitBtn=false;
         for(var b=0;b<mobBtns.length;b++){
           var btn=mobBtns[b];
           if(Math.abs(tx-btn.x)<btn.r*2&&Math.abs(ty-btn.y)<btn.r*2){
-            btn.active=true;
-            if(btn.id==='fire')playerShoot();
+            btn.active=true;btn.tid=t.identifier;
+            if(btn.id==='fire'){mouseDown=true;playerShoot();}
             if(btn.id==='jump'){if(!keys.sp)spJustPressed=true;keys.sp=true;}
             if(btn.id==='dash'&&player.dashCD<=0){
               player.dashTimer=DASH_T;player.dashCD=DASH_CD;
@@ -2355,12 +2361,12 @@
         }
         if(!hitBtn){
           if(tx<0.4){touches.moveId=t.identifier;touches.move={x:t.clientX,y:t.clientY,sx:t.clientX,sy:t.clientY};}
-          else if(tx<0.7){touches.lookId=t.identifier;touches.look={x:t.clientX,y:t.clientY};}
+          else{touches.lookId=t.identifier;touches.look={x:t.clientX,y:t.clientY};}
         }
       }
     },{passive:false});
     canvas.addEventListener('touchmove',function(e){
-      e.preventDefault();
+      e.preventDefault();e.stopPropagation();
       for(var i=0;i<e.changedTouches.length;i++){
         var t=e.changedTouches[i];
         if(t.identifier===touches.moveId&&touches.move){
@@ -2376,18 +2382,23 @@
         }
       }
     },{passive:false});
-    canvas.addEventListener('touchend',function(e){
+    var touchEnd=function(e){
+      e.stopPropagation();
       for(var i=0;i<e.changedTouches.length;i++){
         var t=e.changedTouches[i];
         if(t.identifier===touches.moveId){touches.moveId=-1;touches.move=null;keys.w=keys.a=keys.s=keys.d=false;}
         if(t.identifier===touches.lookId){touches.lookId=-1;touches.look=null;}
-        // Deactivate buttons
+        // Release only the button this finger was holding
         for(var b=0;b<mobBtns.length;b++){
-          mobBtns[b].active=false;
+          if(mobBtns[b].tid!==t.identifier)continue;
+          mobBtns[b].active=false;mobBtns[b].tid=null;
           if(mobBtns[b].id==='jump')keys.sp=false;
+          if(mobBtns[b].id==='fire')mouseDown=false;
         }
       }
-    });
+    };
+    canvas.addEventListener('touchend',touchEnd);
+    canvas.addEventListener('touchcancel',touchEnd);
   }
 
   // ===== MOBILE HUD OVERLAY =====
@@ -2705,6 +2716,17 @@
       renderDebugHUD();
     }
   }
+
+  // ===== TEST HOOK (used by the headless harness; harmless in normal play) =====
+  window._gekko1Test={
+    state:function(){return{gameState:gameState,zone:currentWave,wave:currentWave,hp:player.hp,x:player.x,y:player.y,z:player.z,
+      kills:totalKills,score:score,grounded:player.grounded,yaw:player.a,firing:mouseDown};},
+    lock:function(v){pointerLocked=!!v;},
+    key:function(code,down){handleKey({code:code,preventDefault:function(){}},down);},
+    aim:function(a,p){player.a=a;player.p=p;},
+    warp:function(x,y,z){player.x=x;player.y=y;player.z=z;player.vx=player.vy=player.vz=0;},
+    ai:function(v){aiMode=!!v;if(aiMode){aiInit();if(gameState!=='playing')startGame();}else{keys.w=keys.a=keys.s=keys.d=keys.sp=false;mouseDown=false;}}
+  };
 
   // ===== INIT =====
   genWorld();
