@@ -15,7 +15,7 @@ sys.path.insert(0, HERE)
 from cdp import Browser  # noqa: E402
 
 BASELINE = os.path.join(HERE, 'baseline.json')
-GAMES = ['skyholm', 'kage', 'kage2', 'kage3']
+GAMES = ['skyholm', 'kage', 'kage2', 'kage3', 'pinball']
 PERF_GAMES = ['kage2', 'kage3']  # measured while their AI plays
 HARNESS = open(os.path.join(HERE, 'harness.js')).read()
 
