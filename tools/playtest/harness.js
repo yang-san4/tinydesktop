@@ -44,6 +44,8 @@
                hook: '_kageTest', dead: 'dead', revives: false, dash: 'KeyQ' },
     kage2:   { title: 'KAGE II', win: 'window-kage2', body: 'kage2-body', canvas: 'kage2-canvas', script: 'js/kage2.js',
                hook: '_kage2Test', dead: 'dead', revives: true, dash: 'doubletap' },
+    kage3:   { title: 'KAGE III', win: 'window-kage3', body: 'kage3-body', canvas: 'kage3-canvas', script: 'js/kage3.js',
+               hook: '_kage3Test', dead: 'dead', revives: true, dash: 'doubletap' },
     // no hook: registers td.games.pinball itself. dead is a drained ball, and the AI keeps serving new ones
     pinball: { title: 'Pinball', win: 'window-pinball', body: 'pinball-body', canvas: 'pinball-canvas', script: 'js/pinball.js',
                dead: 'drain', revives: true }

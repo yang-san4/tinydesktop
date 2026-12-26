@@ -2,7 +2,7 @@
 """Automated playtest for tinydesktop.
 
 usage: python3 tools/playtest/run.py [boot] [mobile] [fullrun] [feel] [perf]
-                                     [--games kage2,kage] [--seeds 1,2,3] [--update-baseline]
+                                     [--games kage3,kage2] [--seeds 1,2,3] [--update-baseline]
 
 With no suite named, all of them run. Results go to .hl/playtest/<time>/ (report.json + index.html).
 Exit code: 0 all PASS, 1 something FAILED or CHANGED, 2 Chrome could not start.
@@ -15,7 +15,8 @@ sys.path.insert(0, HERE)
 from cdp import Browser  # noqa: E402
 
 BASELINE = os.path.join(HERE, 'baseline.json')
-GAMES = ['skyholm', 'kage', 'kage2', 'pinball']
+GAMES = ['skyholm', 'kage', 'kage2', 'kage3', 'pinball']
+PERF_GAMES = ['kage2', 'kage3']  # measured while their AI plays
 HARNESS = open(os.path.join(HERE, 'harness.js')).read()
 
 
@@ -71,7 +72,10 @@ def boot_and_open(base, out, prefix, b):
             opened = b.eval('_td.openApp(%s)' % json.dumps(app['id']))
             b.wait(900)
             shot = '%s-%s.png' % (prefix, app['id'])
-            b.shot(os.path.join(out, shot), clip)
+            # an app that lifts itself over the desktop (KAGE III's phone layer) is shot full-screen
+            covered = b.eval("(function(r){var e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);"
+                             "return !!e&&!document.getElementById('screen').contains(e);})(_td.screenRect())")
+            b.shot(os.path.join(out, shot), None if covered else clip)
             b.eval('_td.closeApp(%s)' % json.dumps(app['id']))
             b.wait(150)
             errs = b.errors[n0:]
@@ -178,16 +182,20 @@ def suite_perf(base, out, args):
         b.wait(1500)
         res['room3d'] = bool(b.eval("document.body.classList.contains('pc3d')"))
         res['idle'] = b.eval('_td.frameStats(5000)')
-        b.eval("_td.openApp('window-kage2')")
-        b.wait(500)
-        b.eval("_td.games.kage2.bot(true)")
-        b.wait(1500)
-        res['kage2'] = b.eval('_td.frameStats(8000)')
-        b.shot(os.path.join(out, 'perf-kage2.png'))
+        for g in PERF_GAMES:
+            b.eval("_td.openApp('window-%s')" % g)
+            b.wait(500)
+            b.eval("_td.games.%s.bot(true)" % g)
+            b.wait(1500)
+            res[g] = b.eval('_td.frameStats(8000)')
+            b.shot(os.path.join(out, 'perf-%s.png' % g))
+            b.eval("_td.games.%s.bot(false)" % g)
+            b.eval("_td.closeApp('window-%s')" % g)
+            b.wait(300)
     finally:
         b.close()
     rows, status = [], 'PASS'
-    for k in ('idle', 'kage2'):
+    for k in ['idle'] + PERF_GAMES:
         s = res[k]
         ratio = s['over20'] / float(max(1, s['frames']))
         ok = s['p95_ms'] <= lim.get('p95_ms', 20) and ratio <= lim.get('over20_ratio', 0.05)
@@ -196,7 +204,7 @@ def suite_perf(base, out, args):
             status = 'FAIL'
         print('  perf %-6s p50=%.1fms p95=%.1fms max=%.1fms over20=%d/%d %s' % (
             k, s['p50_ms'], s['p95_ms'], s['max_ms'], s['over20'], s['frames'], 'PASS' if ok else 'FAIL'))
-    return {'status': status, 'room3d': res['room3d'], 'rows': rows, 'shot': 'perf-kage2.png'}
+    return {'status': status, 'room3d': res['room3d'], 'rows': rows, 'shot': 'perf-%s.png' % PERF_GAMES[-1]}
 
 
 # ---------------------------------------------------------------- report
@@ -250,7 +258,7 @@ def write_html(out, stamp, results):
     if 'fullrun' in results:
         r = results['fullrun']
         p.append('<h2>通しプレイ <span class="%s">%s</span></h2>' % (r['status'], r['status']))
-        for run in r['runs']:
+        for run in r.get('runs', []):  # a run that threw has no 'runs'; the error is in report.json
             st = run['longestStall']
             p.append('<h3>%s seed %d <span class="%s">%s</span> %s %.0f秒 死亡%d 最長停止%.0f秒（zone %s, %s,%s）%s</h3><div class="g">' % (
                 run['game'], run['seed'], run['status'], run['status'], run['result'], run['seconds'], run['deaths'],

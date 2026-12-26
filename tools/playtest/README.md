@@ -25,6 +25,7 @@ python3 tools/playtest/run.py feel --update-baseline   # 今の値を基準値�
 - mobile
     - スマホの画面（390×844、タッチあり）で boot と同じことをする
     - 画面の幅・タッチの有無・`pointer: coarse` の判定も記録する
+    - デスクトップの上に全画面で出るアプリ（KAGE III のスマホの層）は、画面全体を撮る
 - fullrun
     - 各ゲームの自動プレイ（AI TEST）に最後まで遊ばせる
     - 結果（win・dead・timeout）、クリア時間、死亡数、一番長く進まなかった地点を出す
@@ -33,7 +34,7 @@ python3 tools/playtest/run.py feel --update-baseline   # 今の値を基準値�
     - 歩く速さ、ジャンプの高さと滞空時間、二段ジャンプ、ダッシュを測る
     - 基準値から1%以上ずれたら CHANGED にする
 - perf
-    - 着席した部屋と、KAGE II を自動プレイさせた状態で、フレーム時間を測る
+    - 着席した部屋と、KAGE II・KAGE III を自動プレイさせた状態で、フレーム時間を測る
     - p95 が20ms 以下、20ms 超のフレームが5%以下なら通す
 
 ## 基準値 `baseline.json`
@@ -53,6 +54,9 @@ python3 tools/playtest/run.py feel --update-baseline   # 今の値を基準値�
 - `cdp.py` は Chrome を操作する部品で、単体でも手順の JSON を回せる
     - 手順は `scenarios/` に置く
     - 例: `python3 tools/playtest/cdp.py "file://$PWD/index.html?pc3d=home" tools/playtest/scenarios/pc3d-tab-focus.json`
+    - `CDP_MOBILE=1 CDP_SIZE=390,844` でスマホの画面とタッチになり、手順 `touch`・`touchjs`・`tap`・`viewport` で指を送れる
+    - 例: `CDP_MOBILE=1 CDP_SIZE=390,844 python3 tools/playtest/cdp.py "file://$PWD/index.html?pc3d=home&dev" tools/playtest/scenarios/kage3-touch.json`
+        - KAGE III のタッチ操作を一通り試し、手順ごとに `ok` を出す（`?dev` は回避の案A・案Bの切り替えに使う）
 
 ## ゲームを足すとき
 
