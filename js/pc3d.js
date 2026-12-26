@@ -271,7 +271,7 @@
     tween = null;
     mode = 'orbit';
     orbT = copyOrb(orb);
-    showHint('CLICK TO SIT BACK DOWN  ·  SCROLL TO ZOOM', 0);
+    showHint(touchUI ? 'TAP TO SIT BACK DOWN  ·  PINCH TO ZOOM' : 'CLICK TO SIT BACK DOWN  ·  SCROLL TO ZOOM', 0);
   }
   function goHome(dur) {
     mode = 'return';
@@ -493,6 +493,8 @@
   }
 
   // ===== Hint =====
+  // same test as the games: the viewport is 1024 wide, so the width cannot tell a phone
+  var touchUI = !!(window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches);
   var hintTimer = null;
   function showHint(text, ms) {
     if (!hintEl) return;
@@ -503,16 +505,37 @@
   }
   function hideHint() { if (hintEl) hintEl.classList.remove('show'); clearTimeout(hintTimer); }
 
-  // ===== Input: drag the room to look around, click to sit back down =====
-  var drag = null;
+  // ===== Input: drag the room to look around, pinch to zoom, click to sit back down =====
+  var drag = null;  // the pointer that looks around
+  var pinch = null; // the second finger; dist is the last gap between the two
+  function pinchDist() { return Math.max(20, Math.hypot(drag.x - pinch.x, drag.y - pinch.y)); }
   canvas.addEventListener('pointerdown', function (e) {
     if (e.button !== 0 || !home) return;
     if (mode === 'intro') { skipIntro(); return; }
-    drag = { x: e.clientX, y: e.clientY, moved: false };
+    if (drag && pinch) return;
     try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    if (!drag) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }; return; }
+    if (drag.id === e.pointerId) return;
+    pinch = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    pinch.dist = pinchDist();
+    drag.moved = true; // lifting the fingers must not count as a tap
+    enterOrbit();
+    body.classList.add('pc3d-dragging');
   });
   canvas.addEventListener('pointermove', function (e) {
     if (!drag) return;
+    if (pinch) {
+      var f = e.pointerId === drag.id ? drag : (e.pointerId === pinch.id ? pinch : null);
+      if (!f) return;
+      f.x = e.clientX; f.y = e.clientY;
+      var d = pinchDist();
+      enterOrbit();
+      orbT.d *= pinch.dist / d;
+      clampOrb(orbT);
+      pinch.dist = d;
+      return;
+    }
+    if (e.pointerId !== drag.id) return;
     var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved) {
       if (Math.abs(dx) + Math.abs(dy) < 5) return;
@@ -525,8 +548,15 @@
     clampOrb(orbT);
     drag.x = e.clientX; drag.y = e.clientY;
   });
-  function endDrag() {
+  function endDrag(e) {
     if (!drag) return;
+    if (pinch && (e.pointerId === drag.id || e.pointerId === pinch.id)) {
+      // one finger left: it goes on looking around
+      if (e.pointerId === drag.id) { drag.id = pinch.id; drag.x = pinch.x; drag.y = pinch.y; }
+      pinch = null;
+      return;
+    }
+    if (e.pointerId !== drag.id) return;
     if (!drag.moved && mode === 'orbit') goHome();
     drag = null;
     body.classList.remove('pc3d-dragging');
