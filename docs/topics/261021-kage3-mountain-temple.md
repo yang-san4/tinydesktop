@@ -1,10 +1,10 @@
 # KAGE III（雨の夜の山寺）
 <!-- source: docs/game/backlog.md の「試作: KAGE III（雨の夜の山寺）」、ブランチ proto/kage3 -->
-<!-- updated: 2026-10-22 -->
+<!-- updated: 2026-12-26 -->
 <!-- status: active -->
 
 ## 現在地
-KAGE III は `proto/kage3` で遊べる形になり、ディレクターの試遊を待っている。
+KAGE III は main に入り（PR #2）、ディレクターの試遊を待っている。
 麓・渓谷・山寺の3ゾーン、雨と雷、鉤縄で敵を引く、提灯持ちの点け直し、スマホのタッチ操作、TinyWeb の手がかりがそろった。
 自動プレイは種1〜3のどれも勝つ（101〜108秒、死亡0、2026年10月22日の run.py）。
 関連: [[261003-game-team]] — チームの仕組みそのもの（`feat/game-team`）は別トピック
@@ -13,9 +13,16 @@ KAGE III は `proto/kage3` で遊べる形になり、ディレクターの試�
 - [ ] ディレクターが PC と実機で遊び、`/td-playtest` で感想と調整パネルの値を取り込む
 - [ ] 実機で見る: スティックの倒し幅、張り付きまでの秒数、回り込みの強さ、雨の重さ
 - [ ] 遊ばれていない殿様の処理（BOSS 節）を消すか決める
-- [ ] Pinball より後にマージするなら、main を取り込んで backlog.md・harness.js・run.py の衝突を両方残して解く
 
 ## 経緯
+### 2026-12-26
+#### main にマージした
+- Pinball（PR #1）が先に main に入っていたので、10月22日の段取りどおり main を `proto/kage3` に取り込んだ
+    - 衝突は backlog.md・harness.js・run.py の3か所だけで、KAGE III、Pinball の順に両方残して解いた
+    - run.py は `GAMES = ['skyholm', 'kage', 'kage2', 'kage3', 'pinball']` と `PERF_GAMES = ['kage2', 'kage3']`
+- `run.py` を全部回して通った（終了コード0、perf は KAGE II・III とも PASS）
+- PR #2 を作ってマージした（https://github.com/yang-san4/tinydesktop/pull/2）
+
 ### 2026-10-22
 #### Pinball とのマージの段取りを決めた
 - Pinball を作り直しているセッションから相談が来た。
