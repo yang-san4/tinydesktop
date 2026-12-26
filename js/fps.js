@@ -836,7 +836,9 @@
   }
   // ===== GAME STATE =====
   var gameState='title',stateTimer=0,pointerLocked=false;
-  var isMobileFps=(('ontouchstart' in window)||navigator.maxTouchPoints>0)&&window.innerWidth<600;
+  // touch phones and tablets: index.html's viewport is 1024 wide, so innerWidth alone cannot tell
+  var isMobileFps=(('ontouchstart' in window)||navigator.maxTouchPoints>0)&&
+    (window.innerWidth<600||!!(window.matchMedia&&matchMedia('(hover: none) and (pointer: coarse)').matches));
   var waveAnnounceTimer=0;
   var score=0,combo=0,comboTimer=0,maxCombo=0,totalKills=0,gameTime=0;
   var currentWave=0,totalWaves=5;
@@ -2434,16 +2436,19 @@
 
   // ===== MOBILE TOUCH =====
   if(isMobileFps){
+    // stopPropagation: js/main.js turns touches on the desktop into mouse events, which would fire the gun
     canvas.addEventListener('touchstart',function(e){
-      e.preventDefault();
+      e.preventDefault();e.stopPropagation();
+      if(window._tinyDesktop)window._tinyDesktop.bringToFront(document.getElementById('window-fps'));
       ensureAudio();
       if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume();
       if(gameState==='title'){startGame();return;}
       if((gameState==='win'||gameState==='gameover')&&stateTimer<=0){gameState='title';_ovActive='';updateOverlay();return;}
       for(var i=0;i<e.changedTouches.length;i++){
         var t=e.changedTouches[i];
-        var tx=(t.clientX-canvas.getBoundingClientRect().left)/canvas.clientWidth;
-        var ty=(t.clientY-canvas.getBoundingClientRect().top)/canvas.clientHeight;
+        // rect, not clientWidth: the 3D room scales the desktop
+        var r=canvas.getBoundingClientRect();
+        var tx=(t.clientX-r.left)/r.width,ty=(t.clientY-r.top)/r.height;
         var hitBtn=false;
         for(var b=0;b<mobBtns.length;b++){
           var btn=mobBtns[b];
@@ -2463,7 +2468,7 @@
       }
     },{passive:false});
     canvas.addEventListener('touchmove',function(e){
-      e.preventDefault();
+      e.preventDefault();e.stopPropagation();
       for(var i=0;i<e.changedTouches.length;i++){
         var t=e.changedTouches[i];
         if(t.identifier===touches.moveId&&touches.move){
@@ -2480,6 +2485,7 @@
       }
     },{passive:false});
     var touchEnd=function(e){
+      e.stopPropagation();
       for(var i=0;i<e.changedTouches.length;i++){
         var t=e.changedTouches[i];
         if(t.identifier===touches.moveId){touches.moveId=-1;touches.move=null;keys.w=keys.a=keys.s=keys.d=false;}
@@ -2658,7 +2664,7 @@
   window._gekkoTest={
     fall:function(){if(gameState==='playing'){player.z=VOID_Z-0.5;player.vz=-14;}},
     state:function(){return{gameState:gameState,zone:currentWave,wave:currentWave,hp:player.hp,x:player.x,y:player.y,z:player.z,
-      kills:totalKills,score:score,combo:combo,respawnT:respawnT,grounded:player.grounded,aiState:aiState};},
+      kills:totalKills,score:score,combo:combo,respawnT:respawnT,grounded:player.grounded,aiState:aiState,yaw:player.a,firing:mouseDown};},
     lock:function(v){pointerLocked=!!v;},
     key:function(code,down){handleKey({code:code,preventDefault:function(){}},down);},
     aim:function(a,p){player.a=a;player.p=p;},
