@@ -40,4 +40,4 @@ tools: Read, Grep, Glob, Bash, Edit, Write
 
 ## してはいけないこと
 - main への切り替え、マージ、push
-- コミット（進行役がまとめてコミットする）
+- 作業ブランチへのコミットと push（進行役がまとめてする）
