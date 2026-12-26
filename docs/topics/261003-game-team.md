@@ -1,24 +1,28 @@
 # 1本のゲームとして作るチーム（game-team）
 <!-- source: なし -->
-<!-- updated: 2026-10-03 -->
+<!-- updated: 2026-12-26 -->
 <!-- status: active -->
 
 ## 現在地
-tinydesktop 全体を1本のゲームとして、ディレクター（ユーザー）と5つの役割のチームで作る仕組みを `feat/game-team` に置いている。
+tinydesktop 全体を1本のゲームとして、ディレクター（ユーザー）と5つの役割のチームで作る仕組みが main に入っている。
 方向は `docs/game/VISION.md`、候補は `docs/game/backlog.md`、流れは `/td-pitch`・`/td-build`・`/td-playtest`・`/td-qa`。
-自動テストプレイ（`tools/playtest/`）と調整パネル（`js/devtune.js`）は、構文の確認だけでブラウザでは一度も動かしていない。
-Chrome がサンドボックスの中で起動せず、外で回す操作は自動判定で止められた（2026年10月3日時点）。
+自動テストプレイ（`tools/playtest/`）は Chrome をサンドボックスの外で回せば全部通る（2026年12月26日の run.py、終了コード0）。
+feel と fullrun の基準値はまだなく、feel は NEW と出る（同日）。
 
 ## 次のステップ
-- [ ] Chrome をサンドボックスの外で回す許可の出し方をユーザーと決める
-- [ ] 古いワークフロー `.claude/workflows/td-pitch.js`・`td-build.js` を消す（サンドボックスで消せず、ユーザーに頼んだ）
-- [ ] `run.py` を全部回して直し、`--update-baseline` で feel と fullrun の基準値を作る
+- [ ] `--update-baseline` で feel と fullrun の基準値を作る
 - [ ] 同じ種で fullrun を2回回し、結果が一致するかを見る
 - [ ] `index.html?dev` で KAGE II の調整パネルを触り、書き出した JSON を `/td-playtest` で取り込めるかを見る
 - [ ] 試運転: `/td-qa`、`/td-pitch`、1件着手、`/td-build`、試遊、`/td-playtest`
-- [ ] `feat/game-team` をユーザーが確かめて main へマージする
 
 ## 経緯
+### 2026-12-26
+#### 古いワークフローを消し、main に入ったことを確かめた
+- `.claude/workflows/td-pitch.js`・`td-build.js` を消した。`-flow.js` に名前を変える前の複製で、違いは name と説明の1行だけだった
+    - サンドボックスの中では `.claude` の下を消せないので、外で消した
+- `feat/game-team` は Pinball（PR #1）と KAGE III（PR #2）のマージで main に入っていた
+- KAGE III のマージ前に `run.py` を全部サンドボックスの外で回し、通った。Chrome の起動の許可の件はこれで済んだ
+
 ### 2026-10-03
 #### 方針を決めた
 - 要望: 今は指示して開発を進めているが、コンセプトをもとにある程度自律して開発できるようにしたい
