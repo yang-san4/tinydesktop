@@ -12,7 +12,7 @@ tinydesktop 全体を1本のゲームとして作っている。
 役割は `.claude/agents/td-*.md`、流れは `.claude/workflows/td-*-flow.js` にある。
 
 ## 決まり
-- 作業ブランチへのコミットで止める
+- 作業ブランチの push と PR 作成は Claude がしてよい
     - main へのマージと push はディレクターがする
 - 候補表の「着手」と「仕上げ」にないものは作らない
 - 技術の方針（外部ライブラリ、ビルド、ファイル構成、作品をまたぐ共通の土台）はチームで決めず、候補表に「判断:」として出す
@@ -30,4 +30,7 @@ tinydesktop 全体を1本のゲームとして作っている。
 ## 確かめ方
 - 自動テストプレイ: `python3 tools/playtest/run.py`（使い方は `tools/playtest/README.md`）
     - Chrome はサンドボックスの中では起動しない
-- JS の構文: `/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc -e "new Function(readFile('js/x.js'))"`
+    - クラウド（Linux）では Chrome の場所を渡す: `CHROME=/usr/bin/google-chrome python3 tools/playtest/run.py`
+        - boot と mobile は `cdn.jsdelivr.net` への通信の許可が要る（ないと 3D の部屋が出ずに失敗する）
+- JS の構文（Mac）: `/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc -e "new Function(readFile('js/x.js'))"`
+- JS の構文（クラウド）: `node --check js/x.js`
