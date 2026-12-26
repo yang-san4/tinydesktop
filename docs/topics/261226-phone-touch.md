@@ -43,13 +43,24 @@ SKYHOLM と GEKKO v.1 に作ってあったタッチ操作が、スマホで出�
     - `js/kage3.js` は変えていない
     - 画面の遅いクラウドで素早い弾きが間に合わないためと見ているが、確かめていない
 
+#### PR 5 をレビューした
+- 差分に、外部への通信・HTML の埋め込み・保存・秘密の値はない
+- SKYHOLM のボタンの位置の計算を、GEKKO v.1 と同じ `getBoundingClientRect` の幅にそろえた
+    - 席に着いた画面では倍率が1なのでずれないが、画面が拡大縮小されるとずれる
+
 #### 残っていること
 - 窓の中で遊ぶので、縦持ち（390px 幅）だとゲーム画面の幅が135px ほどしかない
 - 武器の切り替えは2本とも、グラップルは GEKKO v.1 で、タッチのボタンがない
 
 #### 試遊の手順（10分）
 - iPhone と Android のそれぞれで、横持ちにして遊ぶ
-- 開き方: Mac で PR のブランチを取り出して `python3 -m http.server` を立て、同じ Wi-Fi のスマホから `http://<Mac の IP>:8000/` を開く
+- 開き方: Mac のリポジトリで下を実行し、同じ Wi-Fi のスマホから `http://<Mac の IP>:8000/` を開く。終わったら `Ctrl+C` で止める
+    ```bash
+    git fetch origin claude/project-thread-mxvkqt
+    D=$(mktemp -d) && git archive FETCH_HEAD index.html css js | tar x -C "$D" && python3 -m http.server 8000 -d "$D"
+    ```
+    - ゲームのファイルだけを別のフォルダに出して配る
+        - リポジトリで直接 `http.server` を立てると、同じ Wi-Fi の端末から `.git`・`.hl`・`.claude` の中身や、コミットしていないファイルまで読める
 - KAGE III（5分）: 浅く倒す忍び歩き、右側のドラッグでの視点、HOOK を押して滑らせて離す狙い、縦持ちと横持ちの違い
 - SKYHOLM（3分）: 左で歩きながら右で視点を回す、FIRE を押したまま JUMP、GRAB
 - GEKKO v.1（2分）: 同じ動き

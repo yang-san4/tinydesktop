@@ -2446,8 +2446,9 @@
       if((gameState==='win'||gameState==='gameover')&&stateTimer<=0){gameState='title';_ovActive='';updateOverlay();return;}
       for(var i=0;i<e.changedTouches.length;i++){
         var t=e.changedTouches[i];
-        var tx=(t.clientX-canvas.getBoundingClientRect().left)/canvas.clientWidth;
-        var ty=(t.clientY-canvas.getBoundingClientRect().top)/canvas.clientHeight;
+        // rect, not clientWidth: the 3D room scales the desktop
+        var r=canvas.getBoundingClientRect();
+        var tx=(t.clientX-r.left)/r.width,ty=(t.clientY-r.top)/r.height;
         var hitBtn=false;
         for(var b=0;b<mobBtns.length;b++){
           var btn=mobBtns[b];
