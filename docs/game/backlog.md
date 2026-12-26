@@ -69,13 +69,6 @@
 
 ## 試遊待ち
 
-- 作り込み: スマホで SKYHOLM と GEKKO v.1 のタッチ操作が出ていない
-    - なぜ: viewport の幅が1024なのに、`innerWidth < 600` でスマホを判定している
-    - 範囲: 判定を KAGE III と同じ方式にし、眠っていたタッチ操作の不具合を直す
-        - 画面を全画面にするのと、武器の切り替えなど足りないボタンは入れない
-    - 確かめ方: `tools/playtest/scenarios/fps-touch.json` の手順が全部 ok、実機（iPhone と Android）で横持ちにして遊べる
-    - ブランチ: claude/project-thread-mxvkqt
-    - 試遊の手順は `docs/topics/261226-phone-touch.md`
 - 試作: KAGE III（雨の夜の山寺）
     - なぜ: ディレクターが KAGE の最新版を作るよう直接頼んだ（2026年10月21日）
     - 仮説: 雷光の一瞬だけ見つかり、雷鳴の間は足音が消えるので、潜入に待つ拍と走る拍が生まれるはず
@@ -99,5 +92,14 @@
 ## 仕上げ
 
 ## 完成
+
+- 作り込み: スマホで SKYHOLM と GEKKO v.1 のタッチ操作が出ていない
+    - なぜ: viewport の幅が1024なのに、`innerWidth < 600` でスマホを判定している
+    - 範囲: 判定を KAGE III と同じ方式にし、眠っていたタッチ操作の不具合を直す
+        - 画面を全画面にするのと、武器の切り替えなど足りないボタンは入れない
+    - 確かめ方: `tools/playtest/scenarios/fps-touch.json` の手順が全部 ok、実機（iPhone と Android）で横持ちにして遊べる
+    - ブランチ: claude/project-thread-mxvkqt
+    - 試遊の手順は `docs/topics/261226-phone-touch.md`
+    - 判定: ディレクターが試遊を省いて main に入れると決めた（2026年12月26日、PR #5）。実機ではまだ確かめていない
 
 ## 見送り
