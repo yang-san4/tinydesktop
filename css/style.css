@@ -2398,6 +2398,11 @@ body.pc3d #pc3d-hint {
   transition: opacity 0.6s ease;
 }
 
+/* phones show the 1024px page at about a third of its size */
+@media (hover: none) and (pointer: coarse) {
+  body.pc3d #pc3d-hint { font-size: 20px; }
+}
+
 body.pc3d #pc3d-hint.show {
   opacity: 1;
 }
